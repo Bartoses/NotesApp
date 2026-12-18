@@ -1,0 +1,139 @@
+"use client";
+import { useEffect, useRef, useState } from "react";
+import { createNote } from "@/lib/brain";
+import { exportAll, importAll, kvGet, kvSet } from "@/lib/db";
+import { readFiles, splitPaste, type ImportedNote } from "@/lib/importers";
+
+export function Settings({ reload, onMsg }: { reload: () => void; onMsg: (m: string) => void }) {
+  const [code, setCode] = useState("");
+  const [status, setStatus] = useState<string>("");
+  const [paste, setPaste] = useState("");
+  const [preview, setPreview] = useState<ImportedNote[] | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const backupRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    kvGet<string>("passcode").then((c) => setCode(c ?? ""));
+  }, []);
+
+  async function saveCode() {
+    await kvSet("passcode", code.trim());
+    setStatus("Checking…");
+    try {
+      const r = await fetch("/api/health", { headers: { "x-sb-passcode": code.trim() } });
+      const j = await r.json();
+      if (!r.ok) setStatus(`✗ ${j.error}`);
+      else setStatus(j.ai ? "✓ Connected. AI organizing is on." : "✓ Passcode OK, but the server has no Anthropic API key yet.");
+      if (r.ok && j.ai) reload();
+    } catch {
+      setStatus("Saved. Couldn't reach the server (offline?).");
+    }
+  }
+
+  async function doImport(list: ImportedNote[]) {
+    let secrets = 0;
+    for (const n of list) {
+      const { removed } = await createNote(n.body, "apple-notes", n.createdAt, n.title);
+      secrets += removed.length;
+    }
+    setPreview(null);
+    setPaste("");
+    reload();
+    onMsg(`Imported ${list.length} note${list.length === 1 ? "" : "s"}. SB will organize them in the background.${secrets ? ` Removed ${secrets} secrets.` : ""}`);
+  }
+
+  async function backup() {
+    const data = await exportAll();
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
+    a.download = `sean-brain-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+  }
+
+  return (
+    <div className="view">
+      <h2>Settings</h2>
+
+      <section className="card form">
+        <h3>AI passcode</h3>
+        <p className="muted small">The passcode you set on the server (APP_PASSCODE). It keeps anyone else from using your AI credits.</p>
+        <input type="password" value={code} onChange={(e) => setCode(e.target.value)} placeholder="Passcode" autoComplete="current-password" />
+        <button className="primary" onClick={saveCode} type="button">
+          Save & test
+        </button>
+        {status && <div className="small">{status}</div>}
+      </section>
+
+      <section className="card form">
+        <h3>Import from Apple Notes</h3>
+        <ol className="small muted steps">
+          <li>
+            <b>Mac (all notes at once):</b> install the free <i>Exporter</i> app from the Mac App Store, export your notes as Markdown, then pick the files below.
+          </li>
+          <li>
+            <b>iPhone (a few notes):</b> open a note → Share → Copy, paste below. Separate several notes with a line containing <code>---</code>.
+          </li>
+        </ol>
+        <input ref={fileRef} type="file" multiple accept=".txt,.md,.markdown,.html,.htm" hidden onChange={async (e) => e.target.files && setPreview(await readFiles(e.target.files))} />
+        <button onClick={() => fileRef.current?.click()} type="button">
+          Choose exported files…
+        </button>
+        <textarea rows={5} value={paste} onChange={(e) => setPaste(e.target.value)} placeholder="…or paste notes here (separate with ---)" />
+        <button onClick={() => setPreview(splitPaste(paste))} disabled={!paste.trim()} type="button">
+          Preview pasted notes
+        </button>
+        {preview && (
+          <div className="preview">
+            <b>{preview.length} notes ready</b>
+            <ul className="small">
+              {preview.slice(0, 8).map((n, i) => (
+                <li key={i}>{n.title}</li>
+              ))}
+              {preview.length > 8 && <li>…and {preview.length - 8} more</li>}
+            </ul>
+            <p className="muted small">Each imported note is organized by the AI, which costs a little per note. Secrets are removed first.</p>
+            <button className="primary" onClick={() => doImport(preview)} disabled={!preview.length} type="button">
+              Import {preview.length}
+            </button>{" "}
+            <button className="ghost" onClick={() => setPreview(null)} type="button">
+              Cancel
+            </button>
+          </div>
+        )}
+      </section>
+
+      <section className="card form">
+        <h3>Backup</h3>
+        <p className="muted small">Your notes live on this device. Download a backup now and then until cloud sync is on.</p>
+        <div className="row wrap">
+          <button onClick={backup} type="button">
+            Download backup
+          </button>
+          <input
+            ref={backupRef}
+            type="file"
+            accept=".json"
+            hidden
+            onChange={async (e) => {
+              const f = e.target.files?.[0];
+              if (!f) return;
+              await importAll(JSON.parse(await f.text()));
+              reload();
+              onMsg("Backup restored.");
+            }}
+          />
+          <button onClick={() => backupRef.current?.click()} type="button">
+            Restore backup
+          </button>
+        </div>
+      </section>
+
+      <section className="card">
+        <h3>Install on your phone</h3>
+        <p className="small muted">
+          iPhone: open this page in Safari → Share → <b>Add to Home Screen</b>. Android: Chrome menu → <b>Install app</b>. It then opens full screen and works offline.
+        </p>
+      </section>
+    </div>
+  );
+}

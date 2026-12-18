@@ -1,0 +1,65 @@
+export type Area = "work" | "personal";
+export type ItemType =
+  | "action"
+  | "follow_up"
+  | "idea"
+  | "decision"
+  | "question"
+  | "event"
+  | "reference";
+export type Priority = "high" | "medium" | "low";
+export type ItemStatus = "open" | "done" | "dismissed";
+
+export interface Note {
+  id: string;
+  title: string;
+  body: string; // secrets already removed
+  createdAt: number;
+  updatedAt: number;
+  source: "typed" | "dictated" | "apple-notes" | "import";
+  status: "pending" | "processing" | "processed" | "error";
+  error?: string;
+  summary?: string;
+  area?: Area;
+  projects: string[]; // project ids
+  tags: string[];
+  secretsRemoved: number;
+}
+
+export interface Item {
+  id: string;
+  noteId: string;
+  type: ItemType;
+  text: string;
+  projectId?: string;
+  person?: string;
+  due?: string | null; // YYYY-MM-DD
+  priority: Priority;
+  status: ItemStatus;
+  sourceQuote?: string;
+  createdAt: number;
+}
+
+export interface Project {
+  id: string;
+  name: string;
+  area: Area;
+  description?: string;
+  color: string;
+  isNew: boolean; // created automatically, not yet reviewed
+  createdAt: number;
+}
+
+export interface Suggestion {
+  id: string;
+  noteId: string;
+  kind: "calendar_event" | "email_draft";
+  title: string;
+  details: string;
+  date?: string | null; // YYYY-MM-DD
+  time?: string | null; // HH:MM 24h
+  durationMinutes?: number | null;
+  to?: string | null;
+  status: "pending" | "approved" | "rejected";
+  createdAt: number;
+}

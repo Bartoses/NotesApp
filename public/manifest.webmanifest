@@ -1,0 +1,15 @@
+{
+  "name": "Sean Brain",
+  "short_name": "SB",
+  "description": "Capture everything. SB organizes it.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f7f7fb",
+  "theme_color": "#4f46e5",
+  "icons": [
+    { "src": "/pwa-icon/192", "sizes": "192x192", "type": "image/png" },
+    { "src": "/pwa-icon/512", "sizes": "512x512", "type": "image/png" },
+    { "src": "/pwa-icon/512", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}

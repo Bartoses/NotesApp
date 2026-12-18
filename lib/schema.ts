@@ -1,0 +1,54 @@
+import { z } from "zod";
+
+export const ProcessedNoteSchema = z.object({
+  title: z.string().describe("Short title for the note, max 8 words"),
+  summary: z.string().describe("1-2 sentence summary"),
+  area: z.enum(["work", "personal"]),
+  tags: z.array(z.string()).describe("3-8 lowercase theme tags, e.g. monetization, permissions, family"),
+  projects: z
+    .array(
+      z.object({
+        name: z.string().describe("Use the exact existing project name when it matches; otherwise a short new name"),
+        isNew: z.boolean().describe("true only if no existing project fits"),
+        area: z.enum(["work", "personal"]),
+        description: z.string().describe("One line describing the project (for new projects)"),
+      }),
+    )
+    .describe("Projects this note touches, most relevant first"),
+  items: z
+    .array(
+      z.object({
+        type: z.enum(["action", "follow_up", "idea", "decision", "question", "event", "reference"]),
+        text: z.string().describe("Rewritten as a clear, self-contained line starting with a verb for actions"),
+        project: z.string().nullable().describe("Project name from the projects list, or null"),
+        person: z.string().nullable().describe("Person involved (who to follow up with / owner), or null"),
+        due: z.string().nullable().describe("YYYY-MM-DD if a date or relative date is stated or strongly implied, else null"),
+        priority: z.enum(["high", "medium", "low"]),
+        sourceQuote: z.string().describe("Short verbatim fragment of the note this came from"),
+      }),
+    )
+    .describe("Every actionable or notable thing in the note"),
+  suggestions: z
+    .array(
+      z.object({
+        kind: z.enum(["calendar_event", "email_draft"]),
+        title: z.string(),
+        details: z.string().describe("Event description, or the full email body"),
+        date: z.string().nullable().describe("YYYY-MM-DD or null"),
+        time: z.string().nullable().describe("HH:MM 24h or null"),
+        durationMinutes: z.number().nullable(),
+        to: z.string().nullable().describe("Recipient name for emails, else null"),
+      }),
+    )
+    .describe("Only clearly useful calendar events or follow-up emails. Empty if none. The user approves each one."),
+});
+
+export type ProcessedNote = z.infer<typeof ProcessedNoteSchema>;
+
+export interface ProcessRequest {
+  text: string;
+  today: string; // YYYY-MM-DD
+  timezone: string;
+  projects: { name: string; area: "work" | "personal"; description?: string }[];
+  people: string[];
+}
