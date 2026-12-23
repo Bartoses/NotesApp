@@ -1,0 +1,95 @@
+-- SB (Sean Brain) sync storage. Lives beside another app in the same database,
+-- so everything is in a private schema that no API role can read. The only way
+-- in is public.sb_sync(), which needs a 256-bit token derived from APP_PASSCODE.
+-- Payloads arrive already encrypted by the SB server.
+create schema if not exists sb;
+revoke all on schema sb from public, anon, authenticated;
+
+create table sb.owner (
+  only_row boolean primary key default true check (only_row),
+  token_hash bytea not null,
+  created_at timestamptz not null default now()
+);
+create sequence sb.record_seq;
+create table sb.records (
+  key text primary key check (length(key) <= 200),
+  seq bigint not null,
+  deleted boolean not null default false,
+  payload text,
+  updated_at timestamptz not null default now()
+);
+create index records_seq_idx on sb.records (seq);
+alter table sb.owner enable row level security;
+alter table sb.records enable row level security;
+revoke all on all tables in schema sb from public, anon, authenticated;
+revoke all on all sequences in schema sb from public, anon, authenticated;
+
+create function public.sb_sync(p_token text, p_since bigint default 0, p_changes jsonb default '[]'::jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_hash bytea;
+  v_ok boolean;
+  v_change jsonb;
+  v_seq bigint;
+  v_current bigint;
+  v_accepted jsonb := '[]'::jsonb;
+  v_rows jsonb;
+begin
+  if p_token is null or p_token !~ '^[0-9a-f]{64}$' then
+    return jsonb_build_object('error', 'unauthorized');
+  end if;
+  v_hash := pg_catalog.sha256(pg_catalog.convert_to(p_token, 'UTF8'));
+  -- The first device to connect claims the store; afterwards only its token works.
+  insert into sb.owner (token_hash) values (v_hash) on conflict do nothing;
+  select o.token_hash = v_hash into v_ok from sb.owner o;
+  if v_ok is not true then
+    return jsonb_build_object('error', 'unauthorized');
+  end if;
+
+  if jsonb_array_length(p_changes) > 0 then
+    if jsonb_array_length(p_changes) > 200 then
+      return jsonb_build_object('error', 'too_many_changes');
+    end if;
+    -- Protects the other app sharing this database from running out of space.
+    if pg_catalog.pg_total_relation_size('sb.records'::regclass) > 100 * 1024 * 1024 then
+      return jsonb_build_object('error', 'storage_full');
+    end if;
+    -- One writer at a time, so readers never skip a sequence number.
+    perform pg_catalog.pg_advisory_xact_lock(727274);
+    for v_change in select * from jsonb_array_elements(p_changes) loop
+      select r.seq into v_current from sb.records r where r.key = v_change->>'key';
+      -- Skip if another device changed this record since the caller last saw it.
+      if coalesce(v_current, 0) <> (v_change->>'base')::bigint then
+        continue;
+      end if;
+      v_seq := pg_catalog.nextval('sb.record_seq');
+      insert into sb.records (key, seq, deleted, payload)
+      values (v_change->>'key', v_seq, (v_change->>'deleted')::boolean, v_change->>'payload')
+      on conflict (key) do update
+        set seq = excluded.seq, deleted = excluded.deleted, payload = excluded.payload, updated_at = pg_catalog.now();
+      v_accepted := v_accepted || jsonb_build_object('key', v_change->>'key', 'seq', v_seq);
+    end loop;
+    return jsonb_build_object('accepted', v_accepted);
+  end if;
+
+  select coalesce(jsonb_agg(jsonb_build_object('key', x.key, 'seq', x.seq, 'deleted', x.deleted, 'payload', x.payload) order by x.seq), '[]'::jsonb)
+  into v_rows
+  from (
+    -- Page by size as well as count so a response stays under hosting limits.
+    select y.* from (
+      select r.key, r.seq, r.deleted, r.payload,
+             sum(coalesce(length(r.payload), 0)) over (order by r.seq) as running,
+             row_number() over (order by r.seq) as n
+      from (select * from sb.records where seq > p_since order by seq limit 200) r
+    ) y
+    where y.running <= 2500000 or y.n = 1
+  ) x;
+  return jsonb_build_object('rows', v_rows);
+end;
+$$;
+revoke all on function public.sb_sync(text, bigint, jsonb) from public, authenticated;
+grant execute on function public.sb_sync(text, bigint, jsonb) to anon;

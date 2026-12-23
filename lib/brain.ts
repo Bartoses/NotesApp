@@ -1,7 +1,7 @@
 "use client";
 // Client-side orchestration: save notes locally first, then organize them
 // with the AI whenever we're online. Works offline; the queue drains later.
-import { db, kvGet, uid } from "./db";
+import { db, deviceId, kvGet, uid } from "./db";
 import type { ProcessedNote } from "./schema";
 import { scrubSecrets } from "./secrets";
 import type { Item, Note, Project, Suggestion } from "./types";
@@ -31,6 +31,7 @@ export async function createNote(raw: string, source: Note["source"], createdAt?
     projects: [],
     tags: [],
     secretsRemoved: removed.length,
+    device: await deviceId(),
   };
   await (await db()).put("notes", note);
   return { note, removed };
@@ -44,9 +45,13 @@ export async function updateNoteBody(id: string, raw: string) {
   note.body = text;
   note.secretsRemoved += removed.length;
   note.updatedAt = Date.now();
-  note.status = "pending";
-  await d.put("notes", note);
+  await requeue(note);
   return removed;
+}
+
+/** Queue a note to be organized (again) by this device. */
+export async function requeue(note: Note) {
+  await (await db()).put("notes", { ...note, status: "pending", attempts: 0, error: undefined, device: await deviceId() });
 }
 
 export async function deleteNote(id: string) {
@@ -64,9 +69,16 @@ export async function knownPeople(): Promise<string[]> {
 }
 
 let running = false;
+export const MAX_ATTEMPTS = 3;
 
 /** Process every pending note. Safe to call often (online event, after save, on load). */
 export async function drainQueue(onChange?: () => void): Promise<{ processed: number; error?: string }> {
+  // Only one open tab may organize at a time.
+  if (typeof navigator === "undefined" || !navigator.locks) return drain(onChange);
+  return navigator.locks.request("sb-drain", { ifAvailable: true }, (lock) => (lock ? drain(onChange) : { processed: 0 }));
+}
+
+async function drain(onChange?: () => void): Promise<{ processed: number; error?: string }> {
   if (running) return { processed: 0 };
   if (typeof navigator !== "undefined" && !navigator.onLine) return { processed: 0 };
   const code = await passcode();
@@ -76,7 +88,11 @@ export async function drainQueue(onChange?: () => void): Promise<{ processed: nu
   let lastError: string | undefined;
   try {
     const d = await db();
-    const pending = (await d.getAll("notes")).filter((n) => n.status === "pending" || n.status === "error");
+    const me = await deviceId();
+    // "processing" here means the app was closed mid-way last time.
+    const pending = (await d.getAll("notes")).filter(
+      (n) => n.status !== "processed" && (n.attempts ?? 0) < MAX_ATTEMPTS && (!n.device || n.device === me),
+    );
     pending.sort((a, b) => a.createdAt - b.createdAt);
     for (const note of pending) {
       note.status = "processing";
@@ -97,14 +113,15 @@ export async function drainQueue(onChange?: () => void): Promise<{ processed: nu
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error ?? `HTTP ${res.status}`);
-        await applyProcessed(note.id, data as ProcessedNote);
-        processed++;
+        if (await applyProcessed(note.id, data as ProcessedNote, note.body)) processed++;
       } catch (e) {
         lastError = e instanceof Error ? e.message : String(e);
         const fresh = await d.get("notes", note.id);
         if (fresh) {
-          fresh.status = "error";
+          const setup = /passcode|API key|not set/i.test(lastError) || e instanceof TypeError; // TypeError: network dropped
+          fresh.status = setup ? "pending" : "error";
           fresh.error = lastError;
+          if (!setup) fresh.attempts = (fresh.attempts ?? 0) + 1;
           await d.put("notes", fresh);
         }
         if (/passcode|API key|not set/i.test(lastError)) break; // config problem: stop
@@ -117,11 +134,12 @@ export async function drainQueue(onChange?: () => void): Promise<{ processed: nu
   return { processed, error: lastError };
 }
 
-async function applyProcessed(noteId: string, p: ProcessedNote) {
+async function applyProcessed(noteId: string, p: ProcessedNote, sentBody: string): Promise<boolean> {
   const d = await db();
   const tx = d.transaction(["notes", "items", "projects", "suggestions"], "readwrite");
   const note = await tx.objectStore("notes").get(noteId);
-  if (!note) return;
+  if (!note) return false;
+  if (note.body !== sentBody) return false; // edited meanwhile: the new text is still queued
 
   // Resolve projects: match by case-insensitive name, else create (flagged new).
   const all = await tx.objectStore("projects").getAll();
@@ -182,8 +200,10 @@ async function applyProcessed(noteId: string, p: ProcessedNote) {
   note.projects = projectIds;
   note.status = "processed";
   note.error = undefined;
+  note.attempts = 0;
   await tx.objectStore("notes").put(note);
   await tx.done;
+  return true;
 }
 
 /** Compact text snapshot of the brain for the Ask view. */

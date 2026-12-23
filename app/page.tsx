@@ -11,6 +11,7 @@ import { Settings } from "@/components/Settings";
 import { Today } from "@/components/Today";
 import { drainQueue, passcode } from "@/lib/brain";
 import { db } from "@/lib/db";
+import { syncNow } from "@/lib/sync";
 import type { Area, Item } from "@/lib/types";
 
 type Tab = "capture" | "today" | "projects" | "people" | "review" | "ask" | "settings";
@@ -39,6 +40,25 @@ export default function Home() {
     }, m.includes("secret") ? 12000 : 6000);
   }, []);
 
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const syncing = useRef(false);
+  const sync = useCallback(async () => {
+    const code = await passcode();
+    if (!code || !navigator.onLine || syncing.current) return;
+    syncing.current = true;
+    try {
+      const run = () => syncNow(code);
+      const changed = navigator.locks ? await navigator.locks.request("sb-sync", run) : await run();
+      if (changed) reload();
+      setSyncError(null);
+    } catch (e) {
+      // A dropped connection isn't worth a warning; it retries by itself.
+      if (!(e instanceof TypeError)) setSyncError(e instanceof Error ? e.message : String(e));
+    } finally {
+      syncing.current = false;
+    }
+  }, [reload]);
+
   const drain = useCallback(async () => {
     const r = await drainQueue(reload);
     if (r.processed) {
@@ -52,15 +72,31 @@ export default function Home() {
   useEffect(() => {
     if ("serviceWorker" in navigator && process.env.NODE_ENV === "production") navigator.serviceWorker.register("/sw.js").catch(() => {});
     passcode().then((c) => setNeedsCode(!c));
-    drain();
-    const on = () => drain();
+    // Sync first so new notes are matched against projects made on other devices.
+    const tick = async () => {
+      await sync();
+      await drain();
+      await sync();
+    };
+    tick();
+    const on = () => {
+      if (document.visibilityState === "visible") tick();
+    };
     window.addEventListener("online", on);
-    const t = setInterval(drain, 60000);
+    document.addEventListener("visibilitychange", on);
+    const t = setInterval(on, 60000);
     return () => {
       window.removeEventListener("online", on);
+      document.removeEventListener("visibilitychange", on);
       clearInterval(t);
     };
-  }, [drain]);
+  }, [drain, sync]);
+
+  // Upload local edits shortly after they happen.
+  useEffect(() => {
+    const t = setTimeout(sync, 3000);
+    return () => clearTimeout(t);
+  }, [brain.notes, brain.items, brain.projects, brain.suggestions, sync]);
 
   // Kick the queue whenever a new pending note shows up.
   const pendingCount = brain.notes.filter((n) => n.status === "pending").length;
@@ -136,6 +172,12 @@ export default function Home() {
         </button>
       )}
 
+      {syncError && tab !== "settings" && (
+        <button className="setup-banner" onClick={() => setTab("settings")} type="button">
+          Sync paused: {syncError} Your notes are safe on this device.
+        </button>
+      )}
+
       <main>
         {!brain.loaded ? (
           <p className="empty">Loading…</p>
@@ -156,9 +198,10 @@ export default function Home() {
             reload={() => {
               reload();
               passcode().then((c) => setNeedsCode(!c));
-              drain();
+              sync().then(drain);
             }}
             onMsg={msg}
+            syncError={syncError}
           />
         )}
       </main>

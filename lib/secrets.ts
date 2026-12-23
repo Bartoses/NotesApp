@@ -27,7 +27,8 @@ const RULES: Rule[] = [
 ];
 
 // A long run of mixed letters+digits with no spaces that looks random.
-const ENTROPY_RE = /\b[A-Za-z0-9_\-]{24,}\b/g;
+// URLs are matched first so document links are left alone.
+const ENTROPY_RE = /https?:\/\/\S+|\b[A-Za-z0-9_\-]{24,}\b/g;
 
 function looksRandom(s: string): boolean {
   if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s)) return false; // UUIDs are IDs, keep
@@ -63,15 +64,16 @@ export function scrubSecrets(input: string): ScrubResult {
   }
   // Lines that are only a long random token (keys pasted on their own line).
   text = text.replace(ENTROPY_RE, (tok) => {
-    // Keep URLs intact: tokens inside URLs are usually slugs/ids.
-    if (!looksRandom(tok)) return tok;
+    if (tok.startsWith("http") || !looksRandom(tok)) return tok;
     removed.push({ label: "Possible key" });
     return "[possible key removed]";
   });
   // A line holding nothing but one short random-looking token (passwords).
   text = text.replace(/^[ \t]*([A-Za-z0-9!@#$%^&*_\-]{12,40})[ \t]*$/gm, (line, tok: string) => {
     const mixed = /[a-z]/.test(tok) && /[A-Z]/.test(tok) && /[0-9]/.test(tok);
-    if (!mixed) return line;
+    // Random strings switch between lower/upper/digits constantly; "Q1Planning2027" doesn't.
+    const runs = tok.match(/[a-z]+|[A-Z]+|[0-9]+|[^A-Za-z0-9]+/g)?.length ?? 0;
+    if (!mixed || runs < 7) return line;
     removed.push({ label: "Possible password" });
     return "[possible password removed]";
   });

@@ -1,6 +1,6 @@
 // Offline support: the app shell and static assets are cached so SB opens
 // with no connection. Notes themselves live in IndexedDB on the device.
-const CACHE = "sb-v1";
+const CACHE = "sb-v2";
 const SHELL = ["/", "/manifest.webmanifest", "/icon.svg", "/pwa-icon/192", "/pwa-icon/180"];
 
 self.addEventListener("install", (e) => {

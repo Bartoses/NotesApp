@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { deleteNote, updateNoteBody } from "@/lib/brain";
+import { deleteNote, MAX_ATTEMPTS, requeue, updateNoteBody } from "@/lib/brain";
 import type { Item, Note, Project } from "@/lib/types";
 import { ItemRow } from "./ui";
 
@@ -76,7 +76,23 @@ export function NoteDetail({
             })}
           </div>
         )}
-        {note.status === "error" && <div className="card banner error">Couldn&apos;t organize: {note.error}. It will retry automatically.</div>}
+        {note.status !== "processed" && (
+          <div className="card banner">
+            {note.status === "error"
+              ? `Couldn't organize: ${note.error} ${(note.attempts ?? 0) < MAX_ATTEMPTS ? "It will retry automatically." : "It stopped retrying."}`
+              : "Waiting to be organized."}{" "}
+            <button
+              className="small"
+              onClick={async () => {
+                await requeue(note);
+                reload();
+              }}
+              type="button"
+            >
+              Organize now
+            </button>
+          </div>
+        )}
         {note.secretsRemoved > 0 && <div className="card banner">🔒 {note.secretsRemoved} secret(s) were removed from this note. Rotate them if they were real.</div>}
         {note.summary && <p className="summary">{note.summary}</p>}
         {mine.length > 0 && (

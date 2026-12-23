@@ -2,9 +2,10 @@
 import { useEffect, useRef, useState } from "react";
 import { createNote } from "@/lib/brain";
 import { exportAll, importAll, kvGet, kvSet } from "@/lib/db";
+import { resetSync } from "@/lib/sync";
 import { readFiles, splitPaste, type ImportedNote } from "@/lib/importers";
 
-export function Settings({ reload, onMsg }: { reload: () => void; onMsg: (m: string) => void }) {
+export function Settings({ reload, onMsg, syncError }: { reload: () => void; onMsg: (m: string) => void; syncError: string | null }) {
   const [code, setCode] = useState("");
   const [status, setStatus] = useState<string>("");
   const [paste, setPaste] = useState("");
@@ -24,7 +25,7 @@ export function Settings({ reload, onMsg }: { reload: () => void; onMsg: (m: str
       const j = await r.json();
       if (!r.ok) setStatus(`✗ ${j.error}`);
       else setStatus(j.ai ? "✓ Connected. AI organizing is on." : "✓ Passcode OK, but the server has no Anthropic API key yet.");
-      if (r.ok && j.ai) reload();
+      if (r.ok) reload();
     } catch {
       setStatus("Saved. Couldn't reach the server (offline?).");
     }
@@ -103,8 +104,26 @@ export function Settings({ reload, onMsg }: { reload: () => void; onMsg: (m: str
       </section>
 
       <section className="card form">
+        <h3>Sync</h3>
+        <p className="muted small">
+          Enter the same passcode on each device and your notes stay in step. They are encrypted with your passcode before they are stored.
+        </p>
+        {syncError && <div className="small">✗ {syncError}</div>}
+        <button
+          onClick={async () => {
+            await resetSync();
+            reload();
+            onMsg("Comparing everything with the cloud again.");
+          }}
+          type="button"
+        >
+          Re-sync everything
+        </button>
+      </section>
+
+      <section className="card form">
         <h3>Backup</h3>
-        <p className="muted small">Your notes live on this device. Download a backup now and then until cloud sync is on.</p>
+        <p className="muted small">A file copy of everything, in case you ever lose your passcode.</p>
         <div className="row wrap">
           <button onClick={backup} type="button">
             Download backup

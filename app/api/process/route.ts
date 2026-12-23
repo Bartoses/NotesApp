@@ -6,7 +6,7 @@ import { scrubSecrets } from "@/lib/secrets";
 import { checkKey, checkPasscode } from "@/lib/server-auth";
 
 export const runtime = "nodejs";
-export const maxDuration = 120;
+export const maxDuration = 300;
 
 const SYSTEM = `You are SB (Sean's Brain), the organizing engine of a personal notes app.
 You receive one raw note: often dictated, messy, run-on, mixing work and personal life.
@@ -50,15 +50,17 @@ export async function POST(req: Request) {
 
   const client = new Anthropic();
   try {
-    const response = await client.beta.messages.parse({
+    // Streamed because long brain dumps produce a lot of output.
+    const stream = client.beta.messages.stream({
       model: "claude-opus-5-5",
-      max_tokens: 16000,
+      max_tokens: 64000,
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
       output_config: { effort: "medium", format: betaZodOutputFormat(ProcessedNoteSchema) },
       system: SYSTEM,
       messages: [{ role: "user", content: `${context}\n\n<note>\n${text}\n</note>` }],
     });
+    const response = await stream.finalMessage();
 
     if (response.stop_reason === "refusal") {
       return NextResponse.json({ error: "The AI declined to process this note." }, { status: 422 });

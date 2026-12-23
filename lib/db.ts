@@ -8,14 +8,17 @@ interface SBSchema extends DBSchema {
   projects: { key: string; value: Project };
   suggestions: { key: string; value: Suggestion; indexes: { byStatus: string } };
   kv: { key: string; value: unknown };
+  sync: { key: string; value: { key: string; seq: number; json: string | null } };
 }
 
 let dbp: Promise<IDBPDatabase<SBSchema>> | null = null;
 
 export function db() {
   if (!dbp) {
-    dbp = openDB<SBSchema>("sean-brain", 1, {
-      upgrade(d) {
+    dbp = openDB<SBSchema>("sean-brain", 2, {
+      upgrade(d, oldVersion) {
+        if (oldVersion < 2) d.createObjectStore("sync", { keyPath: "key" });
+        if (oldVersion >= 1) return;
         const notes = d.createObjectStore("notes", { keyPath: "id" });
         notes.createIndex("byStatus", "status");
         notes.createIndex("byUpdated", "updatedAt");
@@ -26,6 +29,10 @@ export function db() {
         const s = d.createObjectStore("suggestions", { keyPath: "id" });
         s.createIndex("byStatus", "status");
         d.createObjectStore("kv");
+      },
+      blocking(_c, _b, e) {
+        (e.target as IDBDatabase).close(); // let a newer version in another tab upgrade
+        dbp = null;
       },
     });
   }
@@ -42,6 +49,13 @@ export async function kvGet<T>(key: string): Promise<T | undefined> {
 }
 export async function kvSet(key: string, value: unknown) {
   await (await db()).put("kv", value, key);
+}
+
+/** A stable random id for this device. */
+export async function deviceId(): Promise<string> {
+  let id = await kvGet<string>("deviceId");
+  if (!id) await kvSet("deviceId", (id = uid()));
+  return id;
 }
 
 export async function exportAll() {

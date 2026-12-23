@@ -15,13 +15,16 @@ suggests calendar events and emails that you approve.
   Apple Calendar; emails open as drafts. Nothing is sent automatically.
 - **Secret scrubbing**: API keys, tokens and passwords are removed before a note is saved or sent anywhere.
 - **Apple Notes import**: Markdown/HTML/TXT files (Exporter app on Mac) or pasted notes separated by `---`.
+- **Sync**: enter the same passcode on each device. Data is encrypted on the SB server with a key
+  derived from `APP_PASSCODE` before it reaches the database. Changing the passcode locks out the
+  old cloud copy (devices keep theirs): clear `sb.owner` and `sb.records`, then use "Re-sync everything".
 - **Backup / restore**: JSON export.
 
 ## Setup (Vercel environment variables)
 | Name | Value |
 |---|---|
 | `ANTHROPIC_API_KEY` | From console.anthropic.com → API keys |
-| `APP_PASSCODE` | Any long passphrase you choose; enter it once in the app's Settings |
+| `APP_PASSCODE` | A long passphrase (12+ characters); enter it in the app's Settings on each device |
 
 Then redeploy, open the app, go to Settings → enter the passcode → "Save & test".
 
@@ -32,6 +35,5 @@ ANTHROPIC_API_KEY=... APP_PASSCODE=... npm run dev
 ```
 
 ## Roadmap
-1. Cloud sync across devices (Supabase) + Google sign-in
-2. Google Calendar & Gmail connection (multiple accounts), read schedule, create on approval
-3. Work integrations (Google Workspace, Slack, etc.)
+1. Google Calendar & Gmail connection (multiple accounts), read schedule, create on approval
+2. Work integrations (Google Workspace, Slack, etc.)
