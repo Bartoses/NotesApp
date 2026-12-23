@@ -1,0 +1,111 @@
+import { createECDH } from "node:crypto";
+import { sendNotification, type PushSubscription } from "web-push";
+import { focusList, headline } from "./focus";
+import { decrypt, encrypt } from "./server-crypto";
+import { query, sign } from "./server-db";
+import { feed, googleConfigured } from "./server-google";
+import type { GoogleEvent } from "./google";
+import type { Item } from "./types";
+
+export const BRIEF_HOUR = 7;
+
+// The push signing key is derived from SB_SECRET, so there is nothing extra to configure.
+function vapid() {
+  const ecdh = createECDH("prime256v1");
+  ecdh.setPrivateKey(sign("vapid"));
+  return { publicKey: ecdh.getPublicKey().toString("base64url"), privateKey: ecdh.getPrivateKey().toString("base64url").padStart(43, "A") };
+}
+export const publicKey = () => vapid().publicKey;
+
+/** Only the browsers' real push services, so the server can't be pointed at other addresses. */
+export function validEndpoint(endpoint: string): boolean {
+  try {
+    const u = new URL(endpoint);
+    if (process.env.SB_PUSH_MOCK && endpoint.startsWith(process.env.SB_PUSH_MOCK)) return true;
+    return u.protocol === "https:" && !u.port && /(^|\.)(push\.apple\.com|fcm\.googleapis\.com|push\.services\.mozilla\.com|notify\.windows\.com)$/.test(u.hostname);
+  } catch {
+    return false;
+  }
+}
+
+const id = (endpoint: string) => sign("push-id", endpoint).toString("hex");
+
+export async function subscribe(sub: PushSubscription, tz: string) {
+  new Intl.DateTimeFormat("en", { timeZone: tz }); // throws on an unknown zone
+  await query(
+    "insert into sb.push (id, payload, tz) values ($1, $2, $3) on conflict (id) do update set payload = excluded.payload, tz = excluded.tz",
+    [id(sub.endpoint), encrypt(JSON.stringify(sub), `push:${id(sub.endpoint)}`), tz],
+  );
+}
+export async function unsubscribe(endpoint: string) {
+  await query("delete from sb.push where id = $1", [id(endpoint)]);
+}
+
+function local(tz: string, now: Date) {
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat("en-CA", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" })
+      .formatToParts(now)
+      .map((x) => [x.type, x.value]),
+  );
+  const sinceMidnight = (Number(p.hour) * 3600 + Number(p.minute) * 60 + Number(p.second)) * 1000 + now.getMilliseconds();
+  return { day: `${p.year}-${p.month}-${p.day}`, hour: Number(p.hour), midnight: new Date(now.getTime() - sinceMidnight) };
+}
+
+export async function brief(tz: string, now = new Date()): Promise<{ title: string; body: string }> {
+  const { day, midnight } = local(tz, now);
+  const rows = await query<{ key: string; payload: string }>("select key, payload from sb.records where key like 'items:%' and not deleted");
+  const items = rows.map((r) => JSON.parse(decrypt(r.payload, r.key)) as Item);
+  const focus = focusList(items, day);
+  const lines: string[] = [];
+  if (googleConfigured) {
+    const end = midnight.getTime() + 86400000;
+    const today: GoogleEvent[] = await feed(midnight).then(
+      (f) => f.events.filter((e) => (e.allDay ? e.start <= day && day < e.end : Date.parse(e.start) >= now.getTime() && Date.parse(e.start) < end)),
+      () => [],
+    );
+    const next = today.find((e) => !e.allDay);
+    if (next) lines.push(`First up, ${new Date(next.start).toLocaleTimeString("en-US", { timeZone: tz, hour: "numeric", minute: "2-digit" })}: ${next.title}`);
+  }
+  for (const i of focus.slice(0, 3)) lines.push(`• ${i.text}${i.due && i.due < day ? " (overdue)" : ""}`);
+  const waiting = new Set(items.filter((i) => i.status === "open" && i.type === "follow_up" && i.person).map((i) => i.person));
+  if (waiting.size) lines.push(`Waiting on: ${[...waiting].slice(0, 4).join(", ")}`);
+  return {
+    title: `Good morning. ${headline(focus, day)}`,
+    body: lines.join("\n") || "Capture something on your mind to get started.",
+  };
+}
+
+interface Row {
+  id: string;
+  payload: string;
+  tz: string;
+}
+async function send(row: Row, message: { title: string; body: string }) {
+  const sub = JSON.parse(decrypt(row.payload, `push:${row.id}`)) as PushSubscription;
+  try {
+    await sendNotification(sub, JSON.stringify(message), { vapidDetails: { subject: "https://sb-sean-brain.vercel.app", ...vapid() }, TTL: 4 * 3600, timeout: 10000 });
+    return true;
+  } catch (e) {
+    const code = (e as { statusCode?: number }).statusCode;
+    if (code === 404 || code === 410) await query("delete from sb.push where id = $1", [row.id]); // removed on the phone
+    else console.error("push failed", code ?? e);
+    return false;
+  }
+}
+
+/** Runs hourly; sends to each device once, when it is 7am where that device is. */
+export async function sendBriefs(now = new Date()): Promise<number> {
+  let sent = 0;
+  for (const row of await query<Row>("select id, payload, tz from sb.push")) {
+    const { day, hour } = local(row.tz, now);
+    if (hour !== BRIEF_HOUR) continue;
+    const claimed = await query("update sb.push set last_day = $2 where id = $1 and last_day is distinct from $2 returning id", [row.id, day]);
+    if (claimed.length && (await send(row, await brief(row.tz, now)))) sent++;
+  }
+  return sent;
+}
+
+export async function sendTest(endpoint: string): Promise<boolean> {
+  const [row] = await query<Row>("select id, payload, tz from sb.push where id = $1", [id(endpoint)]);
+  return row ? send(row, await brief(row.tz)) : false;
+}

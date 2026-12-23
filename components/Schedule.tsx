@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { Icon } from "./icons";
 import { createNote, todayISO } from "@/lib/brain";
 import { onDay, timeOf, type GoogleEmail, type GoogleFeed } from "@/lib/google";
 
@@ -66,8 +67,8 @@ export function Schedule({ feed, reload, onMsg }: { feed: GoogleFeed; reload: ()
               <b>{m.from}</b> {m.subject}
               <span className="muted small clip">{m.snippet}</span>
             </a>
-            <button onClick={() => add(m)} disabled={added.has(m.id)} type="button" title="Add as a follow-up">
-              {added.has(m.id) ? "✓" : "+"}
+            <button onClick={() => add(m)} disabled={added.has(m.id)} type="button" aria-label="Add as a follow-up">
+              <Icon name={added.has(m.id) ? "check" : "plus"} size={16} />
             </button>
           </div>
         ))}

@@ -1,5 +1,4 @@
 // Storage for a dedicated Postgres database (Vercel/Neon). Created automatically on first use.
-// The sync part mirrors supabase/migrations/20261223000000_sb_sync.sql without the Supabase-only roles.
 export const SYNC_SCHEMA = `
 create schema if not exists sb;
 
@@ -22,6 +21,8 @@ alter table sb.records enable row level security;
 
 -- Wrong passcode guesses from devices that have never signed in.
 create table if not exists sb.guesses (phrase text primary key, used int not null default 0);
+-- Devices that want the 7am brief; payload is encrypted.
+create table if not exists sb.push (id text primary key, payload text not null, tz text not null, last_day text);
 -- Connected Google accounts; payload is encrypted.
 create table if not exists sb.google_accounts (
   email text primary key,
@@ -58,7 +59,7 @@ begin
     if jsonb_array_length(p_changes) > 200 then
       return jsonb_build_object('error', 'too_many_changes');
     end if;
-    -- Protects the other app sharing this database from running out of space.
+    -- Stay well inside the free plan's storage.
     if pg_catalog.pg_total_relation_size('sb.records'::regclass) > 100 * 1024 * 1024 then
       return jsonb_build_object('error', 'storage_full');
     end if;

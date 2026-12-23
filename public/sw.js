@@ -1,7 +1,7 @@
 // Offline support: the app shell and static assets are cached so SB opens
 // with no connection. Notes themselves live in IndexedDB on the device.
-const CACHE = "sb-v2";
-const SHELL = ["/", "/manifest.webmanifest", "/icon.svg", "/pwa-icon/192", "/pwa-icon/180"];
+const CACHE = "sb-v3";
+const SHELL = ["/", "/manifest.webmanifest", "/icon.svg?v=2", "/pwa-icon/192?v=2", "/pwa-icon/180?v=2"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -10,6 +10,18 @@ self.addEventListener("install", (e) => {
 self.addEventListener("activate", (e) => {
   e.waitUntil(
     caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()),
+  );
+});
+
+// The 7am brief.
+self.addEventListener("push", (e) => {
+  const m = e.data ? e.data.json() : { title: "SB", body: "" };
+  e.waitUntil(self.registration.showNotification(m.title, { body: m.body, icon: "/pwa-icon/192?v=2", tag: "brief" }));
+});
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  e.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((w) => (w[0] ? w[0].focus() : self.clients.openWindow("/"))),
   );
 });
 

@@ -2,9 +2,10 @@
 import { useState } from "react";
 import { db, uid } from "@/lib/db";
 import type { Area, Item, Note, Project } from "@/lib/types";
+import { Icon } from "./icons";
 import { ItemRow } from "./ui";
 
-const COLORS = ["#6366f1", "#0ea5e9", "#10b981", "#f59e0b", "#ef4444", "#8b5cf6", "#14b8a6", "#ec4899"];
+const COLORS = ["#2f7d64", "#3b7ea6", "#c08a2d", "#b4553a", "#7a6bb0", "#5f8f3e", "#b05c86", "#4d6f8f"];
 
 export function Projects({
   projects,
@@ -48,9 +49,9 @@ export function Projects({
   return (
     <div className="view">
       <div className="row-between">
-        <h2>Projects</h2>
+        <h1>Projects</h1>
         <button onClick={() => setAdding(!adding)} type="button">
-          + Add
+          <Icon name="plus" size={16} /> Add
         </button>
       </div>
       {adding && (
@@ -69,11 +70,11 @@ export function Projects({
       {groups.map(([label, list]) =>
         list.length ? (
           <section key={label}>
-            <h3>{label}</h3>
+            <h2>{label}</h2>
             {list.map((p) => {
               const open = items.filter((i) => i.projectId === p.id && i.status === "open");
               return (
-                <button key={p.id} className="project-row card" onClick={() => onSelect(p.id)} type="button">
+                <button key={p.id} className="project-row" onClick={() => onSelect(p.id)} type="button">
                   <span className="dot" style={{ background: p.color }} />
                   <div className="grow">
                     <strong>{p.name}</strong> {p.isNew && <span className="tag new">New</span>}
@@ -157,10 +158,12 @@ function ProjectDetail({
   return (
     <div className="view">
       <button className="link" onClick={onBack} type="button">
-        ← Projects
+        <Icon name="back" size={18} /> Projects
       </button>
       <div className="row-between">
-        <h2 style={{ color: p.color }}>{p.name}</h2>
+        <h1>
+          <i className="dot" style={{ background: p.color }} /> {p.name}
+        </h1>
         <button onClick={() => setEditing(!editing)} type="button">
           Edit
         </button>
@@ -232,9 +235,9 @@ function ProjectDetail({
       <section>
         <h3>Notes</h3>
         {pnotes.map((n) => (
-          <button key={n.id} className="note-row card" onClick={() => onOpenNote(n.id)} type="button">
+          <button key={n.id} className="note-row" onClick={() => onOpenNote(n.id)} type="button">
             <strong>{n.title}</strong>
-            <div className="note-row-sub">{n.summary}</div>
+            <span className="note-row-sub">{n.summary}</span>
           </button>
         ))}
       </section>

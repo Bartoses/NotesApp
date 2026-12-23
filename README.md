@@ -20,10 +20,12 @@ suggests calendar events and emails that you approve.
   changing `SB_SECRET` makes the cloud copy unreadable.
 - **Sign-in**: wrong guesses from unknown devices share a budget of 20, then new devices are locked
   out until a signed-in device allows them (Settings) or `APP_PASSCODE` is changed.
+- **Live themes**: projects, people and work/personal are matched on the device while a note is written
+  (`lib/live.ts`); tap to keep or remove. The AI finalizes after saving and never drops what was picked by hand.
+- **Morning brief**: web push at 7am local time (hourly Vercel cron, needs `CRON_SECRET`).
 - **Google**: read-only Calendar (14 days) and Gmail (primary inbox, 7 days) for several accounts.
   Refresh tokens are stored encrypted.
 - **Database**: uses `DATABASE_URL` (a Vercel/Neon Postgres) when set; tables are created on first use.
-  Without it, falls back to the Supabase project in `lib/server-sync.ts`.
 - **Backup / restore**: JSON export.
 
 ## Setup (Vercel environment variables)
@@ -31,6 +33,7 @@ suggests calendar events and emails that you approve.
 |---|---|
 | `ANTHROPIC_API_KEY` | From console.anthropic.com → API keys |
 | `APP_PASSCODE` | Passphrase; enter it in the app's Settings on each device |
+| `CRON_SECRET` | Long random value; Vercel sends it when starting the morning brief |
 | `SB_SECRET` | Long random value (`openssl rand -hex 32`) |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | OAuth web client; redirect `https://<app>/api/google/callback` |
 

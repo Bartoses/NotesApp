@@ -45,6 +45,8 @@ export async function POST(req: Request) {
         ? body.projects.map((p) => `- ${p.name} [${p.area}]${p.description ? `: ${p.description}` : ""}`).join("\n")
         : "(none yet)"
     }`,
+    ...(body.chosen?.projects.length ? [`The user already filed this note under: ${body.chosen.projects.join(", ")}. Keep these projects; add others only if clearly needed.`] : []),
+    ...(body.chosen?.area ? [`The user marked this note as ${body.chosen.area}.`] : []),
     `Known people: ${body.people.length ? body.people.join(", ") : "(none yet)"}`,
   ].join("\n\n");
 

@@ -1,5 +1,6 @@
 "use client";
 import type { Item, Project } from "@/lib/types";
+import { Icon, type IconName } from "./icons";
 
 export const TYPE_LABEL: Record<Item["type"], string> = {
   action: "To do",
@@ -11,20 +12,13 @@ export const TYPE_LABEL: Record<Item["type"], string> = {
   reference: "Reference",
 };
 
-export const TYPE_ICON: Record<Item["type"], string> = {
-  action: "☐",
-  follow_up: "↩",
-  idea: "💡",
-  decision: "✔",
-  question: "?",
-  event: "📅",
-  reference: "🔖",
-};
+const TYPE_ICON: Partial<Record<Item["type"], IconName>> = { idea: "bulb", decision: "check", reference: "bookmark" };
 
 export function ProjectChip({ p, onClick }: { p?: Project; onClick?: () => void }) {
   if (!p) return null;
   return (
-    <button className="chip" style={{ borderColor: p.color, color: p.color }} onClick={onClick} type="button">
+    <button className="chip" onClick={onClick} disabled={!onClick} type="button">
+      <i className="dot" style={{ background: p.color }} />
       {p.name}
     </button>
   );
@@ -65,11 +59,11 @@ export function ItemRow({
     <div className={`item ${item.status !== "open" ? "done" : ""} prio-${item.priority}`}>
       {checkable ? (
         <button className="check" onClick={onToggle} aria-label={item.status === "open" ? "Mark done" : "Reopen"} type="button">
-          {item.status === "done" ? "✓" : ""}
+          {item.status === "done" && <Icon name="check" size={15} />}
         </button>
       ) : (
         <span className="type-icon" title={TYPE_LABEL[item.type]}>
-          {TYPE_ICON[item.type]}
+          <Icon name={TYPE_ICON[item.type] ?? "bookmark"} size={20} />
         </span>
       )}
       <div className="item-body">
@@ -77,16 +71,16 @@ export function ItemRow({
           {item.text}
         </div>
         <div className="item-meta">
-          {item.type !== "action" && <span className="tag">{TYPE_LABEL[item.type]}</span>}
           {item.priority === "high" && <span className="tag high">High</span>}
+          {item.type !== "action" && <span>{TYPE_LABEL[item.type]}</span>}
           {due && <span className={due.cls}>{due.label}</span>}
           {item.person && <span className="person">@{item.person}</span>}
           <ProjectChip p={project} onClick={onOpenProject} />
         </div>
       </div>
       {onDismiss && item.status === "open" && (
-        <button className="icon-btn" onClick={onDismiss} title="Dismiss" type="button">
-          ×
+        <button className="icon-btn" onClick={onDismiss} aria-label="Dismiss" type="button">
+          <Icon name="close" size={16} />
         </button>
       )}
     </div>

@@ -1,7 +1,17 @@
 "use client";
 import { googleCalendarUrl, icsFile, mailtoUrl } from "@/lib/calendar";
 import { db } from "@/lib/db";
+import { Icon } from "./icons";
 import type { Project, Suggestion } from "@/lib/types";
+
+function when(s: Suggestion): string {
+  if (!s.date) return "No date yet";
+  const [y, m, d] = s.date.split("-").map(Number);
+  const [hh, mm] = (s.time ?? "0:0").split(":").map(Number);
+  const at = new Date(y, m - 1, d, hh, mm);
+  const day = at.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+  return s.time ? `${day}, ${at.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : day;
+}
 
 export function Review({
   suggestions,
@@ -38,33 +48,29 @@ export function Review({
 
   return (
     <div className="view">
-      <h2>Needs your OK</h2>
-      <p className="muted small">SB never acts on its own. Approve a suggestion to open it pre-filled in Google Calendar or your email app; nothing is sent or saved until you confirm there.</p>
+      <h1>Review</h1>
+      <p className="muted small">SB never acts on its own. Approving opens a pre-filled event or email for you to confirm.</p>
       {pending.length === 0 && newProjects.length === 0 && <p className="empty">All clear.</p>}
       {pending.map((s) => (
         <div key={s.id} className="card suggestion">
-          <div className="row-between">
-            <strong>
-              {s.kind === "calendar_event" ? "📅 " : "✉️ "}
-              {s.title}
-            </strong>
-            {s.date && (
-              <span className="due">
-                {s.date}
-                {s.time ? ` ${s.time}` : ""}
-              </span>
-            )}
+          <div className="when">
+            <Icon name={s.kind === "calendar_event" ? "calendar" : "mail"} size={17} />
+            {s.kind === "email_draft" ? "Email draft" : when(s)}
           </div>
+          <h2>{s.title}</h2>
           {s.to && <div className="muted small">To: {s.to}</div>}
-          <p className="pre">{s.details}</p>
+          <p className="pre details">{s.details}</p>
+          <button className="link" onClick={() => onOpenNote(s.noteId)} type="button">
+            See the note
+          </button>
           <div className="row wrap">
             {s.kind === "calendar_event" ? (
               <>
                 <a className="btn primary" href={googleCalendarUrl(s)} target="_blank" rel="noreferrer" onClick={() => setStatus(s, "approved")}>
-                  Add to Google Calendar
+                  Google Calendar
                 </a>
                 <button onClick={() => (downloadIcs(s), setStatus(s, "approved"))} type="button">
-                  Apple Calendar (.ics)
+                  Apple Calendar
                 </button>
               </>
             ) : (
@@ -77,9 +83,6 @@ export function Review({
                 </button>
               </>
             )}
-            <button onClick={() => onOpenNote(s.noteId)} type="button">
-              Source note
-            </button>
             <button className="ghost" onClick={() => setStatus(s, "rejected")} type="button">
               Dismiss
             </button>
@@ -89,19 +92,19 @@ export function Review({
       {newProjects.length > 0 && (
         <section>
           <div className="row-between">
-            <h3>New projects SB created</h3>
+            <h2>New projects</h2>
             <button className="small" onClick={keepAll} type="button">
               Keep all
             </button>
           </div>
           {newProjects.map((p) => (
-            <button key={p.id} className="project-row card" onClick={() => onOpenProject(p.id)} type="button">
+            <button key={p.id} className="project-row" onClick={() => onOpenProject(p.id)} type="button">
               <span className="dot" style={{ background: p.color }} />
               <div className="grow">
                 <strong>{p.name}</strong> <span className="tag">{p.area}</span>
                 {p.description && <div className="muted small">{p.description}</div>}
               </div>
-              <span className="muted">Review →</span>
+              <span className="muted"><Icon name="next" size={18} /></span>
             </button>
           ))}
         </section>

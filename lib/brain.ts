@@ -5,9 +5,9 @@ import { db, deviceId, kvGet, kvSet, uid } from "./db";
 import type { ProcessedNote } from "./schema";
 import { feedContext, type GoogleFeed } from "./google";
 import { scrubSecrets } from "./secrets";
-import type { Item, Note, Project, Suggestion } from "./types";
+import type { Area, Item, Note, Project, Suggestion } from "./types";
 
-const COLORS = ["#6366f1", "#0ea5e9", "#10b981", "#f59e0b", "#ef4444", "#8b5cf6", "#14b8a6", "#ec4899", "#84cc16", "#f97316"];
+const COLORS = ["#2f7d64", "#3b7ea6", "#c08a2d", "#b4553a", "#7a6bb0", "#5f8f3e", "#b05c86", "#4d6f8f"];
 
 export const todayISO = (d = new Date()) => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -17,7 +17,7 @@ export async function passcode(): Promise<string> {
   return (await kvGet<string>("passcode")) ?? "";
 }
 
-export async function createNote(raw: string, source: Note["source"], createdAt?: number, title?: string) {
+export async function createNote(raw: string, source: Note["source"], createdAt?: number, title?: string, theme?: { projects: string[]; area?: Area; pinned?: Note["pinned"] }) {
   const { text, removed } = scrubSecrets(raw);
   const now = Date.now();
   const note: Note = {
@@ -28,7 +28,9 @@ export async function createNote(raw: string, source: Note["source"], createdAt?
     updatedAt: now,
     source,
     status: "pending",
-    projects: [],
+    projects: theme?.projects ?? [],
+    area: theme?.area,
+    pinned: theme?.pinned,
     tags: [],
     secretsRemoved: removed.length,
     device: await deviceId(),
@@ -109,6 +111,10 @@ async function drain(onChange?: () => void): Promise<{ processed: number; error?
             timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
             projects: projects.map((p) => ({ name: p.name, area: p.area, description: p.description })),
             people: await knownPeople(),
+            chosen: note.pinned && {
+              projects: projects.filter((p) => note.pinned!.projects.includes(p.id)).map((p) => p.name),
+              area: note.pinned.area,
+            },
           }),
         });
         const data = await res.json();
@@ -164,6 +170,10 @@ async function applyProcessed(noteId: string, p: ProcessedNote, sentBody: string
     projectIds.push(proj.id);
   }
 
+  // Whatever the user picked by hand always stays, and comes first.
+  const picked = (note.pinned?.projects ?? []).filter((id) => all.some((x) => x.id === id));
+  projectIds.splice(0, projectIds.length, ...new Set([...picked, ...projectIds]));
+
   // Replace this note's previous open AI items (re-processing after an edit), keep done ones.
   const old = await tx.objectStore("items").index("byNote").getAll(noteId);
   const doneTexts = new Set(old.filter((i) => i.status !== "open").map((i) => i.text.toLowerCase()));
@@ -195,7 +205,7 @@ async function applyProcessed(noteId: string, p: ProcessedNote, sentBody: string
 
   note.title = p.title || note.title;
   note.summary = p.summary;
-  note.area = p.area;
+  note.area = note.pinned?.area ?? p.area;
   note.tags = p.tags;
   note.projects = projectIds;
   note.status = "processed";

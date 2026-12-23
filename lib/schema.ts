@@ -51,4 +51,5 @@ export interface ProcessRequest {
   timezone: string;
   projects: { name: string; area: "work" | "personal"; description?: string }[];
   people: string[];
+  chosen?: { projects: string[]; area?: "work" | "personal" };
 }

@@ -2,7 +2,8 @@
 import { useState } from "react";
 import { deleteNote, MAX_ATTEMPTS, requeue, updateNoteBody } from "@/lib/brain";
 import type { Item, Note, Project } from "@/lib/types";
-import { ItemRow } from "./ui";
+import { Icon } from "./icons";
+import { ItemRow, ProjectChip } from "./ui";
 
 export function NoteDetail({
   note,
@@ -33,7 +34,7 @@ export function NoteDetail({
       <div className="sheet-inner" onClick={(e) => e.stopPropagation()}>
         <div className="row-between">
           <button className="link" onClick={onClose} type="button">
-            ← Back
+            <Icon name="back" size={18} /> Back
           </button>
           <div className="row">
             <button className="small" onClick={() => setEditing(!editing)} type="button">
@@ -53,7 +54,7 @@ export function NoteDetail({
             </button>
           </div>
         </div>
-        <h2>{note.title}</h2>
+        <h1>{note.title}</h1>
         <div className="item-meta">
           <span className="muted">{new Date(note.createdAt).toLocaleString()}</span>
           <span className="tag">{note.source}</span>
@@ -67,12 +68,7 @@ export function NoteDetail({
         {note.projects.length > 0 && (
           <div className="item-meta">
             {note.projects.map((id) => {
-              const p = pmap.get(id);
-              return p ? (
-                <button key={id} className="chip" style={{ borderColor: p.color, color: p.color }} onClick={() => onOpenProject(id)} type="button">
-                  {p.name}
-                </button>
-              ) : null;
+              return <ProjectChip key={id} p={pmap.get(id)} onClick={() => onOpenProject(id)} />;
             })}
           </div>
         )}
@@ -93,7 +89,7 @@ export function NoteDetail({
             </button>
           </div>
         )}
-        {note.secretsRemoved > 0 && <div className="card banner">🔒 {note.secretsRemoved} secret(s) were removed from this note. Rotate them if they were real.</div>}
+        {note.secretsRemoved > 0 && <div className="card banner"><Icon name="lock" size={16} /> {note.secretsRemoved} secret(s) were removed from this note. Rotate them if they were real.</div>}
         {note.summary && <p className="summary">{note.summary}</p>}
         {mine.length > 0 && (
           <section>

@@ -1,5 +1,6 @@
 "use client";
 import type { Item, Project } from "@/lib/types";
+import { Icon } from "./icons";
 import { ItemRow } from "./ui";
 
 export function People({
@@ -26,9 +27,9 @@ export function People({
     return (
       <div className="view">
         <button className="link" onClick={() => onSelect(null)} type="button">
-          ← People
+          <Icon name="back" size={18} /> People
         </button>
-        <h2>@{selected}</h2>
+        <h1>{selected}</h1>
         {list.length === 0 && <p className="empty">Nothing open with {selected}.</p>}
         {list.map((i) => (
           <ItemRow key={i.id} item={i} project={i.projectId ? pmap.get(i.projectId) : undefined} onToggle={() => onToggle(i)} onOpenNote={() => onOpenNote(i.noteId)} />
@@ -39,10 +40,10 @@ export function People({
   const sorted = [...people.entries()].sort((a, b) => b[1].filter((i) => i.status === "open").length - a[1].filter((i) => i.status === "open").length);
   return (
     <div className="view">
-      <h2>People</h2>
+      <h1>People</h1>
       {sorted.length === 0 && <p className="empty">People mentioned in your notes show up here with everything you owe them or are waiting on.</p>}
       {sorted.map(([name, list]) => (
-        <button key={name} className="project-row card" onClick={() => onSelect(name)} type="button">
+        <button key={name} className="project-row" onClick={() => onSelect(name)} type="button">
           <span className="avatar">{name[0]?.toUpperCase()}</span>
           <div className="grow">
             <strong>{name}</strong>

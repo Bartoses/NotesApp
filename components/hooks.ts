@@ -55,6 +55,7 @@ export function useDictation(onText: (t: string) => void) {
   const [listening, setListening] = useState(false);
   const [interim, setInterim] = useState("");
   const [supported, setSupported] = useState(true);
+  const [problem, setProblem] = useState("");
   const recRef = useRef<SR>(null);
   const wantRef = useRef(false);
   const cbRef = useRef(onText);
@@ -93,7 +94,8 @@ export function useDictation(onText: (t: string) => void) {
       if (e.error === "not-allowed" || e.error === "service-not-allowed" || e.error === "network") {
         wantRef.current = false;
         setListening(false);
-        if (e.error === "network") alert("Dictation needs a connection in this browser. Offline, use your keyboard's mic button instead.");
+        setInterim("");
+        setProblem(e.error === "network" ? "Dictation needs a connection. Offline, use the mic on your keyboard." : "The microphone is blocked for SB. Allow it in your phone's settings, or use the mic on your keyboard.");
       }
     };
     recRef.current = rec;
@@ -114,6 +116,7 @@ export function useDictation(onText: (t: string) => void) {
       setListening(false);
     } else {
       wantRef.current = true;
+      setProblem("");
       try {
         rec.start();
       } catch {}
@@ -121,5 +124,15 @@ export function useDictation(onText: (t: string) => void) {
     }
   }, []);
 
-  return { listening, interim, supported, toggle };
+  /** Stops at once and drops anything not yet delivered, so it can't land in the next note. */
+  const cancel = useCallback(() => {
+    wantRef.current = false;
+    setListening(false);
+    setInterim("");
+    try {
+      recRef.current?.abort();
+    } catch {}
+  }, []);
+
+  return { listening, interim, supported, problem, toggle, cancel };
 }

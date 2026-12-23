@@ -1,115 +1,141 @@
 "use client";
+import { useState } from "react";
 import { todayISO } from "@/lib/brain";
-import type { Item, Project } from "@/lib/types";
+import { focusList, headline } from "@/lib/focus";
+import { onDay, timeOf, type GoogleFeed } from "@/lib/google";
+import type { Item, Note, Project } from "@/lib/types";
+import { Icon } from "./icons";
+import { NoteRow } from "./Notes";
 import { ItemRow } from "./ui";
-
-const PRIO = { high: 0, medium: 1, low: 2 } as const;
 
 export function Today({
   items,
+  notes,
   projects,
+  feed,
+  draftText,
+  onWrite,
   onToggle,
   onDismiss,
   onOpenNote,
   onOpenProject,
   onOpenPerson,
+  onAllNotes,
+  onAllPeople,
 }: {
   items: Item[];
+  notes: Note[];
   projects: Project[];
+  feed: GoogleFeed | null;
+  draftText: string;
+  onWrite: () => void;
   onToggle: (i: Item) => void;
   onDismiss: (i: Item) => void;
   onOpenNote: (id: string) => void;
   onOpenProject: (id: string) => void;
   onOpenPerson: (name: string) => void;
+  onAllNotes: () => void;
+  onAllPeople: () => void;
 }) {
+  const [all, setAll] = useState(false);
   const pmap = new Map(projects.map((p) => [p.id, p]));
   const today = todayISO();
-  const open = items.filter((i) => i.status === "open");
-  const sort = (a: Item, b: Item) => (a.due ?? "9999").localeCompare(b.due ?? "9999") || PRIO[a.priority] - PRIO[b.priority];
+  const now = Date.now();
+  const hour = new Date().getHours();
 
-  const dueNow = open.filter((i) => i.due && i.due <= today && i.type !== "idea").sort(sort);
-  const dueIds = new Set(dueNow.map((i) => i.id));
-  const focus = open.filter((i) => !dueIds.has(i.id) && i.priority === "high" && i.type === "action").sort(sort);
-  const focusIds = new Set(focus.map((i) => i.id));
-  const followUps = open.filter((i) => i.type === "follow_up" && !dueIds.has(i.id));
-  const fuIds = new Set(followUps.map((i) => i.id));
-  const upcoming = open
-    .filter((i) => !dueIds.has(i.id) && !focusIds.has(i.id) && !fuIds.has(i.id) && i.due && i.due > today)
-    .sort(sort)
-    .slice(0, 15);
-  const byPerson = new Map<string, Item[]>();
-  for (const f of followUps) {
-    const k = f.person ?? "Someone";
-    byPerson.set(k, [...(byPerson.get(k) ?? []), f]);
-  }
-  const doneToday = items.filter((i) => i.status === "done" && new Date(i.createdAt).toISOString().slice(0, 10) <= today).length;
+  const focus = focusList(items, today);
+  const next = feed?.events.find((e) => !e.allDay && onDay(e, today) && Date.parse(e.end) > now);
+  const people = new Map<string, number>();
+  for (const i of items) if (i.status === "open" && i.type === "follow_up" && i.person) people.set(i.person, (people.get(i.person) ?? 0) + 1);
+  const waiting = [...people].sort((a, b) => b[1] - a[1]);
 
-  const row = (i: Item) => (
-    <ItemRow
-      key={i.id}
-      item={i}
-      project={i.projectId ? pmap.get(i.projectId) : undefined}
-      onToggle={() => onToggle(i)}
-      onDismiss={() => onDismiss(i)}
-      onOpenNote={() => onOpenNote(i.noteId)}
-      onOpenProject={i.projectId ? () => onOpenProject(i.projectId!) : undefined}
-    />
-  );
-
-  if (open.length === 0)
-    return (
-      <div className="view">
-        <p className="empty">Nothing open. {doneToday ? "Nice work." : "Capture a note and SB will pull out your to-dos."}</p>
-      </div>
-    );
+  const lead = [
+    headline(focus, today),
+    next && Date.parse(next.start) > now ? `You're free until ${timeOf(next)}.` : "",
+  ].join(" ");
 
   return (
     <div className="view">
-      <div className="stats">
-        <div>
-          <b>{open.filter((i) => i.type === "action").length}</b>
-          <span>to-dos</span>
-        </div>
-        <div>
-          <b>{followUps.length}</b>
-          <span>follow-ups</span>
-        </div>
-        <div>
-          <b>{dueNow.length}</b>
-          <span>due now</span>
-        </div>
-      </div>
-      {dueNow.length > 0 && (
-        <section>
-          <h2>Due today & overdue</h2>
-          {dueNow.map(row)}
-        </section>
+      <h1>{hour < 5 ? "Still up" : hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening"}, Sean</h1>
+      <p className="lead">{lead}</p>
+
+      <button className="write" onClick={onWrite} type="button">
+        {draftText ? (
+          <>
+            <b>Draft</b> <span className="clip">{draftText}</span>
+          </>
+        ) : (
+          "Write a note"
+        )}
+      </button>
+
+      {next && (
+        <a className="next-event" href={next.link} target="_blank" rel="noreferrer">
+          <i />
+          <span className="grow">
+            <span className="muted small">
+              {Date.parse(next.start) <= now ? "Now" : "Next"}, {timeOf(next)}
+            </span>
+            <b>{next.title}</b>
+          </span>
+          <Icon name="next" size={18} />
+        </a>
       )}
+
       {focus.length > 0 && (
         <section>
-          <h2>High priority</h2>
-          {focus.slice(0, 12).map(row)}
-        </section>
-      )}
-      {byPerson.size > 0 && (
-        <section>
-          <h2>Waiting on / follow up with</h2>
-          {[...byPerson.entries()].map(([person, list]) => (
-            <div key={person} className="group">
-              <button className="group-head" onClick={() => onOpenPerson(person)} type="button">
-                @{person} <span className="muted">{list.length}</span>
-              </button>
-              {list.map(row)}
-            </div>
+          <h2>Focus</h2>
+          {focus.slice(0, all ? 200 : 3).map((i) => (
+            <ItemRow
+              key={i.id}
+              item={i}
+              project={i.projectId ? pmap.get(i.projectId) : undefined}
+              onToggle={() => onToggle(i)}
+              onDismiss={all ? () => onDismiss(i) : undefined}
+              onOpenNote={() => onOpenNote(i.noteId)}
+              onOpenProject={i.projectId ? () => onOpenProject(i.projectId!) : undefined}
+            />
           ))}
+          {focus.length > 3 && (
+            <button className="link" onClick={() => setAll(!all)} type="button">
+              {all ? "Show top 3" : `Show all ${focus.length}`}
+            </button>
+          )}
         </section>
       )}
-      {upcoming.length > 0 && (
+
+      {waiting.length > 0 && (
         <section>
-          <h2>Coming up</h2>
-          {upcoming.map(row)}
+          <h2>Waiting on</h2>
+          <div className="chips">
+            {waiting.slice(0, 6).map(([name, n]) => (
+              <button key={name} className="pill" onClick={() => onOpenPerson(name)} type="button">
+                {name} <b>{n}</b>
+              </button>
+            ))}
+            <button className="pill quiet" onClick={onAllPeople} type="button">
+              Everyone
+            </button>
+          </div>
         </section>
       )}
+
+      {notes.length > 0 && (
+        <section>
+          <div className="row-between">
+            <h2>Recent notes</h2>
+            <button className="link" onClick={onAllNotes} type="button">
+              All notes
+            </button>
+          </div>
+          <div className="notes">
+            {notes.slice(0, 3).map((n) => (
+              <NoteRow key={n.id} note={n} projects={pmap} onOpen={() => onOpenNote(n.id)} />
+            ))}
+          </div>
+        </section>
+      )}
+      {notes.length === 0 && <p className="empty">Tap the mic and say what&apos;s on your mind. SB sorts it into projects, to-dos and people to follow up with.</p>}
     </div>
   );
 }

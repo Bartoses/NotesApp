@@ -2,6 +2,7 @@
 import { useRef, useState } from "react";
 import { brainContext, passcode, todayISO } from "@/lib/brain";
 import { useDictation } from "./hooks";
+import { Icon } from "./icons";
 
 interface Msg {
   role: "user" | "assistant";
@@ -59,7 +60,7 @@ export function Ask({ online }: { online: boolean }) {
     <div className="view ask">
       {msgs.length === 0 && (
         <>
-          <h2>Ask your brain</h2>
+          <h1>Ask SB</h1>
           <p className="muted">SB answers from your notes, to-dos and projects.</p>
           <div className="starters">
             {STARTERS.map((s) => (
@@ -86,11 +87,11 @@ export function Ask({ online }: { online: boolean }) {
         }}
       >
         {dict.supported && (
-          <button type="button" className={`mic small ${dict.listening ? "on" : ""}`} onClick={dict.toggle} aria-label="Dictate question">
-            🎙
+          <button type="button" className={`ask-mic ${dict.listening ? "on" : ""}`} onClick={dict.toggle} aria-label="Dictate question">
+            <Icon name="mic" size={20} />
           </button>
         )}
-        <input value={q + (dict.interim ? " " + dict.interim : "")} onChange={(e) => setQ(e.target.value)} placeholder="Ask anything about your notes…" />
+        <input value={q + (dict.interim ? " " + dict.interim : "")} onChange={(e) => setQ(e.target.value)} placeholder="Ask about your notes" />
         <button className="primary" disabled={busy || !q.trim()} type="submit">
           Ask
         </button>

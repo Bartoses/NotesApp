@@ -1,5 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { applyTheme, currentTheme, type Theme } from "@/lib/theme";
+import { BriefSettings } from "./BriefSettings";
 import { GoogleSettings } from "./GoogleSettings";
 import { createNote } from "@/lib/brain";
 import { exportAll, importAll, kvGet, kvSet } from "@/lib/db";
@@ -9,6 +11,8 @@ import { readFiles, splitPaste, type ImportedNote } from "@/lib/importers";
 export function Settings({ reload, onMsg, syncError, onGoogle }: { reload: () => void; onMsg: (m: string) => void; syncError: string | null; onGoogle: () => void }) {
   const [code, setCode] = useState("");
   const [status, setStatus] = useState<string>("");
+  const [theme, setTheme] = useState<Theme>("light");
+  useEffect(() => setTheme(currentTheme()), []);
   const [guesses, setGuesses] = useState({ wrongGuesses: 0, locked: false });
   const [ready, setReady] = useState(0);
   const [paste, setPaste] = useState("");
@@ -57,17 +61,30 @@ export function Settings({ reload, onMsg, syncError, onGoogle }: { reload: () =>
     const data = await exportAll();
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
-    a.download = `sean-brain-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `sb-backup-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
   }
 
   return (
     <div className="view">
-      <h2>Settings</h2>
+      <h1>Settings</h1>
 
       <section className="card form">
-        <h3>AI passcode</h3>
-        <p className="muted small">The passcode you set on the server (APP_PASSCODE). It keeps everyone else out of your notes. After 20 wrong guesses in total, new devices are locked out; this one keeps working.</p>
+        <h3>Appearance</h3>
+        <div className="seg" role="group" aria-label="Appearance">
+          {(["light", "dark", "auto"] as const).map((t) => (
+            <button key={t} aria-pressed={theme === t} onClick={() => (applyTheme(t), setTheme(t))} type="button">
+              {{ light: "Light", dark: "Dark", auto: "Match phone" }[t]}
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <BriefSettings onMsg={onMsg} />
+
+      <section className="card form">
+        <h3>Passcode</h3>
+        <p className="muted small">It keeps everyone else out of your notes. After 20 wrong guesses in total, new devices are locked out; this one keeps working.</p>
         <input type="password" value={code} onChange={(e) => setCode(e.target.value)} placeholder="Passcode" autoComplete="current-password" />
         <button className="primary" onClick={saveCode} type="button">
           Save & test
