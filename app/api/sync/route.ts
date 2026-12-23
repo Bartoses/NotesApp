@@ -1,10 +1,11 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { checkPasscode } from "@/lib/server-auth";
 import { decrypt, encrypt } from "@/lib/server-crypto";
+import { organizeInbox } from "@/lib/server-capture";
 import { callSync, STORE } from "@/lib/server-sync";
 
 export const runtime = "nodejs";
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 interface Change {
   key: string;
@@ -37,6 +38,7 @@ export async function POST(req: Request) {
       });
       return NextResponse.json({ accepted: data.accepted });
     }
+    after(() => organizeInbox().catch((e) => console.error("inbox", e))); // picks up anything interrupted
     const data = await callSync({ p_since: body.since ?? 0 });
     return NextResponse.json({
       rows: (data.rows as Row[]).map((r) => ({

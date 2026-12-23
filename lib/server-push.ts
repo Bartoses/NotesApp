@@ -41,7 +41,7 @@ export async function unsubscribe(endpoint: string) {
   await query("delete from sb.push where id = $1", [id(endpoint)]);
 }
 
-function local(tz: string, now: Date) {
+export function local(tz: string, now: Date) {
   const p = Object.fromEntries(
     new Intl.DateTimeFormat("en-CA", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" })
       .formatToParts(now)

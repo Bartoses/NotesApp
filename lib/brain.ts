@@ -4,10 +4,9 @@
 import { db, deviceId, kvGet, kvSet, uid } from "./db";
 import type { ProcessedNote } from "./schema";
 import { feedContext, type GoogleFeed } from "./google";
+import { planNote } from "./plan";
 import { scrubSecrets } from "./secrets";
-import type { Area, Item, Note, Project, Suggestion } from "./types";
-
-const COLORS = ["#2f7d64", "#3b7ea6", "#c08a2d", "#b4553a", "#7a6bb0", "#5f8f3e", "#b05c86", "#4d6f8f"];
+import type { Area, Note } from "./types";
 
 export const todayISO = (d = new Date()) => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -147,71 +146,20 @@ async function applyProcessed(noteId: string, p: ProcessedNote, sentBody: string
   if (!note) return false;
   if (note.body !== sentBody) return false; // edited meanwhile: the new text is still queued
 
-  // Resolve projects: match by case-insensitive name, else create (flagged new).
-  const all = await tx.objectStore("projects").getAll();
-  const byName = new Map(all.map((x) => [x.name.toLowerCase(), x]));
-  const projectIds: string[] = [];
-  for (const pr of p.projects) {
-    let proj = byName.get(pr.name.toLowerCase());
-    if (!proj) {
-      proj = {
-        id: uid(),
-        name: pr.name,
-        area: pr.area,
-        description: pr.description,
-        color: COLORS[(all.length + projectIds.length) % COLORS.length],
-        isNew: true,
-        createdAt: Date.now(),
-      } satisfies Project;
-      await tx.objectStore("projects").put(proj);
-      byName.set(proj.name.toLowerCase(), proj);
-      all.push(proj);
-    }
-    projectIds.push(proj.id);
-  }
-
-  // Whatever the user picked by hand always stays, and comes first.
-  const picked = (note.pinned?.projects ?? []).filter((id) => all.some((x) => x.id === id));
-  projectIds.splice(0, projectIds.length, ...new Set([...picked, ...projectIds]));
+  const plan = planNote(note, p, await tx.objectStore("projects").getAll(), uid);
+  for (const proj of plan.projects) await tx.objectStore("projects").put(proj);
 
   // Replace this note's previous open AI items (re-processing after an edit), keep done ones.
   const old = await tx.objectStore("items").index("byNote").getAll(noteId);
   const doneTexts = new Set(old.filter((i) => i.status !== "open").map((i) => i.text.toLowerCase()));
   for (const it of old) if (it.status === "open") await tx.objectStore("items").delete(it.id);
-  for (const it of p.items) {
-    if (doneTexts.has(it.text.toLowerCase())) continue;
-    const item: Item = {
-      id: uid(),
-      noteId,
-      type: it.type,
-      text: it.text,
-      projectId: it.project ? byName.get(it.project.toLowerCase())?.id : projectIds[0],
-      person: it.person ?? undefined,
-      due: it.due,
-      priority: it.priority,
-      status: "open",
-      sourceQuote: it.sourceQuote,
-      createdAt: Date.now(),
-    };
-    await tx.objectStore("items").put(item);
-  }
+  for (const it of plan.items) if (!doneTexts.has(it.text.toLowerCase())) await tx.objectStore("items").put(it);
 
   const oldSugs = (await tx.objectStore("suggestions").getAll()).filter((s) => s.noteId === noteId && s.status === "pending");
   for (const s of oldSugs) await tx.objectStore("suggestions").delete(s.id);
-  for (const s of p.suggestions) {
-    const sug: Suggestion = { id: uid(), noteId, ...s, status: "pending", createdAt: Date.now() };
-    await tx.objectStore("suggestions").put(sug);
-  }
+  for (const sug of plan.suggestions) await tx.objectStore("suggestions").put(sug);
 
-  note.title = p.title || note.title;
-  note.summary = p.summary;
-  note.area = note.pinned?.area ?? p.area;
-  note.tags = p.tags;
-  note.projects = projectIds;
-  note.status = "processed";
-  note.error = undefined;
-  note.attempts = 0;
-  await tx.objectStore("notes").put(note);
+  await tx.objectStore("notes").put(plan.note);
   await tx.done;
   return true;
 }

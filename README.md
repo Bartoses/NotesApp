@@ -22,6 +22,8 @@ suggests calendar events and emails that you approve.
   out until a signed-in device allows them (Settings) or `APP_PASSCODE` is changed.
 - **Live themes**: projects, people and work/personal are matched on the device while a note is written
   (`lib/live.ts`); tap to keep or remove. The AI finalizes after saving and never drops what was picked by hand.
+- **Siri notes**: an iPhone shortcut posts dictated text to `/api/capture` with a key that can only add notes
+  (Settings creates it). The note is stored first, then organized on the server.
 - **Morning brief**: web push at 7am local time (hourly Vercel cron, needs `CRON_SECRET`).
 - **Google**: read-only Calendar (14 days) and Gmail (primary inbox, 7 days) for several accounts.
   Refresh tokens are stored encrypted.

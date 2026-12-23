@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { applyTheme, currentTheme, type Theme } from "@/lib/theme";
+import { SiriSettings } from "./SiriSettings";
 import { BriefSettings } from "./BriefSettings";
 import { GoogleSettings } from "./GoogleSettings";
 import { createNote } from "@/lib/brain";
@@ -79,6 +80,8 @@ export function Settings({ reload, onMsg, syncError, onGoogle }: { reload: () =>
           ))}
         </div>
       </section>
+
+      <SiriSettings onMsg={onMsg} />
 
       <BriefSettings onMsg={onMsg} />
 
