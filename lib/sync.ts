@@ -23,14 +23,21 @@ export function stable(v: unknown): string {
   );
 }
 
+class StoreMoved extends Error {}
+
 async function post<T>(code: string, body: unknown): Promise<T> {
   const res = await fetch("/api/sync", {
     method: "POST",
     headers: { "content-type": "application/json", "x-sb-passcode": code },
-    body: JSON.stringify(body),
+    body: JSON.stringify({ store: (await kvGet<string>("syncStore")) ?? "", ...(body as object) }),
   });
   const data = await res.json().catch(() => ({ error: `Sync failed (HTTP ${res.status}).` }));
   if (!res.ok) throw new Error(data.error);
+  if (data.moved) {
+    await resetSync();
+    await kvSet("syncStore", data.store);
+    throw new StoreMoved();
+  }
   return data as T;
 }
 
@@ -126,6 +133,15 @@ export async function resetSync() {
 
 /** Returns true if anything came in from another device. */
 export async function syncNow(code: string): Promise<boolean> {
+  try {
+    return await syncOnce(code);
+  } catch (e) {
+    if (e instanceof StoreMoved) return syncOnce(code);
+    throw e;
+  }
+}
+
+async function syncOnce(code: string): Promise<boolean> {
   let changed = await pull(code);
   // A skipped record was changed elsewhere in the meantime: pull it, then try again.
   for (let i = 0; i < 3 && (await push(code)) > 0; i++) changed = (await pull(code)) || changed;

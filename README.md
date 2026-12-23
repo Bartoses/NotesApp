@@ -18,6 +18,8 @@ suggests calendar events and emails that you approve.
 - **Sync**: enter the same passcode on each device. Data is encrypted on the SB server with a key
   derived from `APP_PASSCODE` before it reaches the database. Changing the passcode locks out the
   old cloud copy (devices keep theirs): clear `sb.owner` and `sb.records`, then use "Re-sync everything".
+- **Database**: uses `DATABASE_URL` (a Vercel/Neon Postgres) when set; tables are created on first use.
+  Without it, falls back to the Supabase project in `lib/server-sync.ts`.
 - **Backup / restore**: JSON export.
 
 ## Setup (Vercel environment variables)

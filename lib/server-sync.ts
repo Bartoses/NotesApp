@@ -1,4 +1,11 @@
 import { createCipheriv, createDecipheriv, randomBytes, scryptSync } from "node:crypto";
+import { Pool } from "pg";
+import { SYNC_SCHEMA } from "./sync-schema";
+
+// A Vercel (Neon) database sets DATABASE_URL and is used when present.
+// Otherwise SB falls back to its private area in Supabase.
+const DATABASE_URL = process.env.DATABASE_URL ?? process.env.POSTGRES_URL;
+export const STORE = DATABASE_URL ? "vercel" : "supabase";
 
 // Publishable key: safe to ship by design. It grants nothing on SB's data without
 // the token below. Override with env vars to move SB to its own database.
@@ -36,7 +43,28 @@ export function decrypt(data: string, recordKey: string): string {
   return Buffer.concat([d.update(buf.subarray(28)), d.final()]).toString("utf8");
 }
 
-export async function callSync(args: { p_since?: number; p_changes?: unknown[] }) {
+let pool: Pool | null = null;
+let ready: Promise<unknown> | null = null;
+
+async function callPostgres(args: { p_since?: number; p_changes?: unknown[] }) {
+  pool ??= new Pool({ connectionString: DATABASE_URL, max: 2, idleTimeoutMillis: 5000 });
+  const p = pool;
+  // The lock stops two cold starts from creating the tables at the same moment
+  // (statements sent together run as one transaction).
+  ready ??= p.query(`select pg_advisory_xact_lock(727275); ${SYNC_SCHEMA}`).catch((e) => {
+    ready = null;
+    throw e;
+  });
+  await ready;
+  const res = await p.query("select public.sb_sync($1, $2, $3::jsonb) as data", [
+    keys().token,
+    args.p_since ?? 0,
+    JSON.stringify(args.p_changes ?? []),
+  ]);
+  return res.rows[0].data;
+}
+
+async function callSupabase(args: { p_since?: number; p_changes?: unknown[] }) {
   const res = await fetch(`${URL}/rest/v1/rpc/sb_sync`, {
     method: "POST",
     headers: { "content-type": "application/json", apikey: KEY },
@@ -44,7 +72,11 @@ export async function callSync(args: { p_since?: number; p_changes?: unknown[] }
     cache: "no-store",
   });
   if (!res.ok) throw new Error(`Sync database returned ${res.status}`);
-  const data = await res.json();
+  return res.json();
+}
+
+export async function callSync(args: { p_since?: number; p_changes?: unknown[] }) {
+  const data = await (DATABASE_URL ? callPostgres(args) : callSupabase(args));
   if (data.error === "unauthorized") throw new Error("Sync is locked to a different passphrase. Was APP_PASSCODE changed?");
   if (data.error === "storage_full") throw new Error("Sync storage is full.");
   if (data.error) throw new Error(`Sync failed: ${data.error}`);

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { checkPasscode } from "@/lib/server-auth";
-import { callSync, decrypt, encrypt, MIN_SYNC_PASSCODE } from "@/lib/server-sync";
+import { callSync, decrypt, encrypt, MIN_SYNC_PASSCODE, STORE } from "@/lib/server-sync";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -25,7 +25,9 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: `Sync needs APP_PASSCODE to be at least ${MIN_SYNC_PASSCODE} characters.` }, { status: 400 });
   }
   try {
-    const body = (await req.json()) as { since?: number; changes?: Change[] };
+    const body = (await req.json()) as { store?: string; since?: number; changes?: Change[] };
+    // The app moved to another database: this device must compare everything afresh.
+    if (body.store !== STORE) return NextResponse.json({ store: STORE, moved: true });
     if (body.changes?.length) {
       const data = await callSync({
         p_changes: body.changes.map((c) => ({
@@ -47,6 +49,7 @@ export async function POST(req: Request) {
       })),
     });
   } catch (e) {
-    return NextResponse.json({ error: e instanceof Error ? e.message : "Sync failed." }, { status: 502 });
+    console.error("sync failed", e);
+    return NextResponse.json({ error: e instanceof Error && e.message ? e.message : "Sync failed." }, { status: 502 });
   }
 }
