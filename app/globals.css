@@ -252,3 +252,5 @@ input[type="search"] { font-size: 17px; padding: 13px 15px; border-radius: 14px;
 .suggestion .when { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: 14.5px; margin-bottom: 6px; }
 code.block { display: block; margin: 6px 0 8px; padding: 10px 12px; border-radius: 10px; background: var(--bg); font-size: 13.5px; overflow-wrap: anywhere; user-select: all; }
 .steps li { margin-bottom: 14px; }
+.legal { max-width: 680px; margin: 0 auto; padding: 28px 20px 60px; font-size: 17px; line-height: 1.55; }
+.legal a { color: var(--accent); }
