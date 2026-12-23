@@ -24,7 +24,7 @@ Rules:
 - Text marked like "[... removed]" was a credential that was stripped. Ignore it. Never reproduce secrets.`;
 
 export async function POST(req: Request) {
-  const denied = checkPasscode(req) ?? checkKey();
+  const denied = (await checkPasscode(req)) ?? checkKey();
   if (denied) return denied;
 
   let body: ProcessRequest;

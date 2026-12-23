@@ -9,7 +9,9 @@ import { Projects } from "@/components/Projects";
 import { Review } from "@/components/Review";
 import { Settings } from "@/components/Settings";
 import { Today } from "@/components/Today";
-import { drainQueue, passcode } from "@/lib/brain";
+import { Schedule } from "@/components/Schedule";
+import { drainQueue, passcode, refreshGoogle } from "@/lib/brain";
+import type { GoogleFeed } from "@/lib/google";
 import { db } from "@/lib/db";
 import { syncNow } from "@/lib/sync";
 import type { Area, Item } from "@/lib/types";
@@ -59,6 +61,26 @@ export default function Home() {
     }
   }, [reload]);
 
+  const [feed, setFeed] = useState<GoogleFeed | null>(null);
+  const google = useCallback(async (maxAge = 5 * 60000) => setFeed(await refreshGoogle(maxAge)), []);
+
+  // Returning from Google's sign-in page.
+  useEffect(() => {
+    const r = new URLSearchParams(location.search).get("google");
+    if (!r) return;
+    history.replaceState(null, "", "/");
+    const text: Record<string, string> = {
+      connected: "Google connected. Your schedule and email are on the Today screen.",
+      partial: "Google connected, but a permission box was left unticked. See Settings.",
+      cancelled: "Google wasn't connected.",
+      expired: "That Google sign-in timed out. Please try again in Settings.",
+      failed: "Google sign-in didn't work. Please try again in Settings.",
+    };
+    msg(text[r] ?? text.failed);
+    setTab(r === "connected" ? "today" : "settings");
+    google(0);
+  }, [msg, google]);
+
   const drain = useCallback(async () => {
     const r = await drainQueue(reload);
     if (r.processed) {
@@ -77,6 +99,7 @@ export default function Home() {
       await sync();
       await drain();
       await sync();
+      await google();
     };
     tick();
     const on = () => {
@@ -90,7 +113,7 @@ export default function Home() {
       document.removeEventListener("visibilitychange", on);
       clearInterval(t);
     };
-  }, [drain, sync]);
+  }, [drain, sync, google]);
 
   // Upload local edits shortly after they happen.
   useEffect(() => {
@@ -184,7 +207,10 @@ export default function Home() {
         ) : tab === "capture" ? (
           <Capture notes={filtered.notes} projects={brain.projects} online={online} onSaved={(m) => (reload(), msg(m))} onOpenNote={setOpenNote} />
         ) : tab === "today" ? (
+          <>
+          {feed && <Schedule feed={feed} reload={reload} onMsg={msg} />}
           <Today items={filtered.items} projects={brain.projects} onToggle={toggle} onDismiss={dismiss} onOpenNote={setOpenNote} onOpenProject={goProject} onOpenPerson={goPerson} />
+          </>
         ) : tab === "projects" ? (
           <Projects projects={filtered.projects} items={brain.items} notes={brain.notes} selected={project} onSelect={setProject} onToggle={toggle} onOpenNote={setOpenNote} reload={reload} />
         ) : tab === "people" ? (
@@ -198,10 +224,11 @@ export default function Home() {
             reload={() => {
               reload();
               passcode().then((c) => setNeedsCode(!c));
-              sync().then(drain);
+              sync().then(drain).then(() => google(0));
             }}
             onMsg={msg}
             syncError={syncError}
+            onGoogle={() => google(0)}
           />
         )}
       </main>

@@ -16,7 +16,7 @@ export interface Note {
   body: string; // secrets already removed
   createdAt: number;
   updatedAt: number;
-  source: "typed" | "dictated" | "apple-notes" | "import";
+  source: "typed" | "dictated" | "apple-notes" | "import" | "email";
   status: "pending" | "processing" | "processed" | "error";
   error?: string;
   summary?: string;

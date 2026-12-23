@@ -1,5 +1,5 @@
 // Storage for a dedicated Postgres database (Vercel/Neon). Created automatically on first use.
-// Mirrors supabase/migrations/20261223000000_sb_sync.sql without the Supabase-only roles.
+// The sync part mirrors supabase/migrations/20261223000000_sb_sync.sql without the Supabase-only roles.
 export const SYNC_SCHEMA = `
 create schema if not exists sb;
 
@@ -19,6 +19,15 @@ create table if not exists sb.records (
 create index if not exists records_seq_idx on sb.records (seq);
 alter table sb.owner enable row level security;
 alter table sb.records enable row level security;
+
+-- Wrong passcode guesses from devices that have never signed in.
+create table if not exists sb.guesses (phrase text primary key, used int not null default 0);
+-- Connected Google accounts; payload is encrypted.
+create table if not exists sb.google_accounts (
+  email text primary key,
+  payload text not null,
+  added_at timestamptz not null default now()
+);
 
 create or replace function public.sb_sync(p_token text, p_since bigint default 0, p_changes jsonb default '[]'::jsonb)
 returns jsonb

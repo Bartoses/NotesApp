@@ -8,7 +8,7 @@ interface Msg {
   content: string;
 }
 
-const STARTERS = ["What should I focus on today?", "What am I waiting on from people?", "Plan my week", "What ideas have I captured lately?"];
+const STARTERS = ["What should I focus on today?", "What am I waiting on from people?", "Plan my week around my calendar", "Which emails need a reply?", "What ideas have I captured lately?"];
 
 export function Ask({ online }: { online: boolean }) {
   const [msgs, setMsgs] = useState<Msg[]>([]);

@@ -1,20 +1,26 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { GoogleSettings } from "./GoogleSettings";
 import { createNote } from "@/lib/brain";
 import { exportAll, importAll, kvGet, kvSet } from "@/lib/db";
 import { resetSync } from "@/lib/sync";
 import { readFiles, splitPaste, type ImportedNote } from "@/lib/importers";
 
-export function Settings({ reload, onMsg, syncError }: { reload: () => void; onMsg: (m: string) => void; syncError: string | null }) {
+export function Settings({ reload, onMsg, syncError, onGoogle }: { reload: () => void; onMsg: (m: string) => void; syncError: string | null; onGoogle: () => void }) {
   const [code, setCode] = useState("");
   const [status, setStatus] = useState<string>("");
+  const [guesses, setGuesses] = useState({ wrongGuesses: 0, locked: false });
+  const [ready, setReady] = useState(0);
   const [paste, setPaste] = useState("");
   const [preview, setPreview] = useState<ImportedNote[] | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const backupRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    kvGet<string>("passcode").then((c) => setCode(c ?? ""));
+    kvGet<string>("passcode").then((c) => {
+      setCode(c ?? "");
+      if (c) fetch("/api/health", { headers: { "x-sb-passcode": c } }).then(async (r) => r.ok && setGuesses(await r.json()), () => {});
+    });
   }, []);
 
   async function saveCode() {
@@ -25,7 +31,11 @@ export function Settings({ reload, onMsg, syncError }: { reload: () => void; onM
       const j = await r.json();
       if (!r.ok) setStatus(`✗ ${j.error}`);
       else setStatus(j.ai ? "✓ Connected. AI organizing is on." : "✓ Passcode OK, but the server has no Anthropic API key yet.");
-      if (r.ok) reload();
+      if (r.ok) {
+        setGuesses(j);
+        setReady((n) => n + 1);
+        reload();
+      }
     } catch {
       setStatus("Saved. Couldn't reach the server (offline?).");
     }
@@ -57,13 +67,33 @@ export function Settings({ reload, onMsg, syncError }: { reload: () => void; onM
 
       <section className="card form">
         <h3>AI passcode</h3>
-        <p className="muted small">The passcode you set on the server (APP_PASSCODE). It keeps anyone else from using your AI credits.</p>
+        <p className="muted small">The passcode you set on the server (APP_PASSCODE). It keeps everyone else out of your notes. After 20 wrong guesses in total, new devices are locked out; this one keeps working.</p>
         <input type="password" value={code} onChange={(e) => setCode(e.target.value)} placeholder="Passcode" autoComplete="current-password" />
         <button className="primary" onClick={saveCode} type="button">
           Save & test
         </button>
         {status && <div className="small">{status}</div>}
+        {guesses.wrongGuesses > 0 && (
+          <div className="row-between">
+            <span className="small">
+              {guesses.locked ? "New devices are locked out. " : ""}
+              {guesses.wrongGuesses} wrong guess{guesses.wrongGuesses === 1 ? "" : "es"} from new devices. If they weren&apos;t yours, use a longer passcode.
+            </span>
+            <button
+              onClick={async () => {
+                const r = await fetch("/api/devices", { method: "POST", headers: { "x-sb-passcode": code.trim() } }).catch(() => null);
+                if (r?.ok) setGuesses({ wrongGuesses: 0, locked: false });
+                onMsg(r?.ok ? "New devices can sign in again." : "Couldn't do that. Try again when you're online.");
+              }}
+              type="button"
+            >
+              Allow new devices
+            </button>
+          </div>
+        )}
       </section>
+
+      <GoogleSettings key={ready} onChange={onGoogle} />
 
       <section className="card form">
         <h3>Import from Apple Notes</h3>
@@ -106,7 +136,7 @@ export function Settings({ reload, onMsg, syncError }: { reload: () => void; onM
       <section className="card form">
         <h3>Sync</h3>
         <p className="muted small">
-          Enter the same passcode on each device and your notes stay in step. They are encrypted with your passcode before they are stored.
+          Enter the same passcode on each device and your notes stay in step. They are encrypted before they are stored.
         </p>
         {syncError && <div className="small">✗ {syncError}</div>}
         <button

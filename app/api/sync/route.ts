@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { checkPasscode } from "@/lib/server-auth";
-import { callSync, decrypt, encrypt, MIN_SYNC_PASSCODE, STORE } from "@/lib/server-sync";
+import { decrypt, encrypt } from "@/lib/server-crypto";
+import { callSync, STORE } from "@/lib/server-sync";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -19,11 +20,8 @@ interface Row {
 }
 
 export async function POST(req: Request) {
-  const denied = checkPasscode(req);
+  const denied = await checkPasscode(req);
   if (denied) return denied;
-  if ((process.env.APP_PASSCODE ?? "").length < MIN_SYNC_PASSCODE) {
-    return NextResponse.json({ error: `Sync needs APP_PASSCODE to be at least ${MIN_SYNC_PASSCODE} characters.` }, { status: 400 });
-  }
   try {
     const body = (await req.json()) as { store?: string; since?: number; changes?: Change[] };
     // The app moved to another database: this device must compare everything afresh.

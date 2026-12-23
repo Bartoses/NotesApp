@@ -1,0 +1,229 @@
+import { decrypt, encrypt } from "./server-crypto";
+import { query, same, sign } from "./server-db";
+import { scrubSecrets } from "./secrets";
+import type { GoogleEmail, GoogleEvent, GoogleFeed } from "./google";
+
+// Read-only by design: SB can look at the calendar and inbox but cannot change or send anything.
+const CAL = "https://www.googleapis.com/auth/calendar.readonly";
+const MAIL = "https://www.googleapis.com/auth/gmail.readonly";
+const SCOPES = ["openid", "email", CAL, MAIL];
+
+// SB_GOOGLE_MOCK points all Google calls at a local stand-in during tests.
+const MOCK = process.env.SB_GOOGLE_MOCK;
+const OAUTH = MOCK ?? "https://oauth2.googleapis.com";
+const CALENDAR_API = `${MOCK ?? "https://www.googleapis.com"}/calendar/v3`;
+const GMAIL_API = `${MOCK ?? "https://gmail.googleapis.com"}/gmail/v1/users/me`;
+
+const ID = process.env.GOOGLE_CLIENT_ID?.trim() ?? "";
+const CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET?.trim() ?? "";
+export const googleConfigured = Boolean(ID && CLIENT_SECRET);
+
+export function appOrigin(req: Request): string {
+  const host = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+  return host ? `https://${host}` : new URL(req.url).origin.replace("0.0.0.0", "localhost");
+}
+export const redirectUri = (req: Request) => `${appOrigin(req)}/api/google/callback`;
+
+/** The state proves the reply belongs to a sign-in this browser started in the last 10 minutes. */
+export function makeState(nonce: string): string {
+  const exp = String(Date.now() + 10 * 60000);
+  return `${exp}.${sign("google-state", `${nonce}.${exp}`).toString("hex")}`;
+}
+export function checkState(state: string, nonce: string): boolean {
+  const [exp, mac] = state.split(".");
+  return Boolean(nonce && mac) && Number(exp) > Date.now() && same(mac, sign("google-state", `${nonce}.${exp}`).toString("hex"));
+}
+
+export function authUrl(req: Request, state: string): string {
+  const p = new URLSearchParams({
+    client_id: ID,
+    redirect_uri: redirectUri(req),
+    response_type: "code",
+    scope: SCOPES.join(" "),
+    access_type: "offline",
+    prompt: "consent select_account",
+    state,
+  });
+  return `https://accounts.google.com/o/oauth2/v2/auth?${p}`;
+}
+
+interface TokenReply {
+  access_token: string;
+  expires_in: number;
+  refresh_token?: string;
+  scope?: string;
+  id_token?: string;
+  error?: string;
+}
+async function token(params: Record<string, string>): Promise<TokenReply> {
+  const res = await fetch(`${OAUTH}/token`, {
+    method: "POST",
+    body: new URLSearchParams({ client_id: ID, client_secret: CLIENT_SECRET, ...params }),
+    cache: "no-store",
+  });
+  const data = (await res.json().catch(() => ({}))) as TokenReply;
+  if (!res.ok) throw new Error(data.error === "invalid_grant" ? "RECONNECT" : `Google sign-in failed (${data.error ?? res.status})`);
+  return data;
+}
+
+interface Saved {
+  refresh: string;
+  scope: string;
+}
+const recordKey = (email: string) => `google:${email}`;
+
+export async function connect(req: Request, code: string): Promise<{ email: string; missing: boolean }> {
+  const t = await token({ code, grant_type: "authorization_code", redirect_uri: redirectUri(req) });
+  // Received directly from Google over HTTPS, so its contents can be trusted without a signature check.
+  const claims = JSON.parse(Buffer.from(t.id_token!.split(".")[1], "base64url").toString()) as { email: string };
+  const email = claims.email.toLowerCase();
+  if (!t.refresh_token) throw new Error("Google did not grant lasting access.");
+  const saved: Saved = { refresh: t.refresh_token, scope: t.scope ?? "" };
+  await query(
+    "insert into sb.google_accounts (email, payload) values ($1, $2) on conflict (email) do update set payload = excluded.payload",
+    [email, encrypt(JSON.stringify(saved), recordKey(email))],
+  );
+  access.delete(email);
+  return { email, missing: !(saved.scope.includes(CAL) && saved.scope.includes(MAIL)) };
+}
+
+async function accounts(): Promise<(Saved & { email: string })[]> {
+  const rows = await query<{ email: string; payload: string }>("select email, payload from sb.google_accounts order by added_at");
+  return rows.map((r) => ({ email: r.email, ...(JSON.parse(decrypt(r.payload, recordKey(r.email))) as Saved) }));
+}
+
+export async function listAccounts() {
+  return (await accounts()).map((a) => ({ email: a.email, calendar: a.scope.includes(CAL), gmail: a.scope.includes(MAIL) }));
+}
+
+export async function disconnect(email: string) {
+  const acc = (await accounts()).find((a) => a.email === email);
+  if (!acc) return;
+  await query("delete from sb.google_accounts where email = $1", [email]);
+  access.delete(email);
+  await fetch(`${OAUTH}/revoke`, { method: "POST", body: new URLSearchParams({ token: acc.refresh }) }).catch(() => {});
+}
+
+const access = new Map<string, { token: string; until: number }>();
+async function accessToken(a: Saved & { email: string }): Promise<string> {
+  const hit = access.get(a.email);
+  if (hit && hit.until > Date.now()) return hit.token;
+  const t = await token({ grant_type: "refresh_token", refresh_token: a.refresh });
+  access.set(a.email, { token: t.access_token, until: Date.now() + (t.expires_in - 120) * 1000 });
+  return t.access_token;
+}
+
+async function get<T>(url: string, tok: string): Promise<T> {
+  const res = await fetch(url, { headers: { authorization: `Bearer ${tok}` }, cache: "no-store" });
+  if (!res.ok) {
+    const e = await res.json().catch(() => null);
+    throw new Error(e?.error?.message ?? `Google returned ${res.status}`);
+  }
+  return res.json();
+}
+
+interface RawEvent {
+  id: string;
+  iCalUID?: string;
+  status?: string;
+  summary?: string;
+  location?: string;
+  htmlLink?: string;
+  start?: { date?: string; dateTime?: string };
+  end?: { date?: string; dateTime?: string };
+  attendees?: { self?: boolean; responseStatus?: string; displayName?: string; email?: string }[];
+}
+
+async function events(email: string, tok: string, from: Date, to: Date): Promise<GoogleEvent[]> {
+  const { items: cals = [] } = await get<{ items?: { id: string; selected?: boolean; primary?: boolean }[] }>(`${CALENDAR_API}/users/me/calendarList?maxResults=100`, tok);
+  const shown = cals.filter((c) => c.primary || c.selected).slice(0, 10);
+  const lists = await Promise.all(
+    shown.map(async (c) => {
+      const p = new URLSearchParams({ timeMin: from.toISOString(), timeMax: to.toISOString(), singleEvents: "true", orderBy: "startTime", maxResults: "100" });
+      return (await get<{ items?: RawEvent[] }>(`${CALENDAR_API}/calendars/${encodeURIComponent(c.id)}/events?${p}`, tok)).items ?? [];
+    }),
+  );
+  return lists
+    .flat()
+    .filter((e) => e.status !== "cancelled" && !e.attendees?.some((a) => a.self && a.responseStatus === "declined"))
+    .map((e) => ({
+      id: `${e.iCalUID ?? e.id}|${e.start?.dateTime ?? e.start?.date}`,
+      account: email,
+      title: e.summary ?? "(busy)",
+      start: e.start?.dateTime ?? e.start?.date ?? "",
+      end: e.end?.dateTime ?? e.end?.date ?? "",
+      allDay: !e.start?.dateTime,
+      location: e.location,
+      link: e.htmlLink,
+      people: (e.attendees ?? []).filter((a) => !a.self).slice(0, 8).map((a) => a.displayName ?? a.email ?? ""),
+    }));
+}
+
+/** Removes passwords, keys and one-time sign-in codes before anything leaves the server. */
+function clean(s: string): string {
+  const { text } = scrubSecrets(s);
+  return /\b(code|passcode|otp|pin|verification|verify)\b/i.test(text) ? text.replace(/\b\d{3}[- ]?\d{3}\b|\b\d{4,8}\b/g, "[code removed]") : text;
+}
+const entities: Record<string, string> = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&#39;": "'" };
+
+async function emails(email: string, tok: string): Promise<GoogleEmail[]> {
+  const p = new URLSearchParams({ q: "in:inbox category:primary newer_than:7d", maxResults: "25" });
+  const { messages = [] } = await get<{ messages?: { id: string }[] }>(`${GMAIL_API}/messages?${p}`, tok);
+  const full = await Promise.all(
+    messages.map((m) =>
+      get<{ id: string; threadId: string; snippet?: string; internalDate: string; labelIds?: string[]; payload: { headers: { name: string; value: string }[] } }>(
+        `${GMAIL_API}/messages/${m.id}?format=metadata&metadataHeaders=From&metadataHeaders=Subject`,
+        tok,
+      ),
+    ),
+  );
+  const seen = new Set<string>(); // newest message of each conversation only
+  return full
+    .filter((m) => !seen.has(m.threadId) && seen.add(m.threadId))
+    .map((m) => {
+      const h = (n: string) => m.payload.headers.find((x) => x.name.toLowerCase() === n)?.value ?? "";
+      const text = clean(`${h("subject") || "(no subject)"}\n${(m.snippet ?? "").replace(/&(amp|lt|gt|quot|#39);/g, (x) => entities[x])}`);
+      const cut = text.indexOf("\n");
+      return {
+        id: m.id,
+        account: email,
+        from: h("from").replace(/\s*<[^>]*>/, "").replace(/^"|"$/g, "") || h("from"),
+        subject: text.slice(0, cut),
+        snippet: text.slice(cut + 1),
+        at: Number(m.internalDate),
+        unread: m.labelIds?.includes("UNREAD") ?? false,
+        link: `https://mail.google.com/mail/?authuser=${encodeURIComponent(email)}#all/${m.threadId}`,
+      };
+    });
+}
+
+export async function feed(from: Date): Promise<GoogleFeed> {
+  const to = new Date(from.getTime() + 14 * 86400000);
+  const out: GoogleFeed = { at: Date.now(), accounts: [], events: [], emails: [], errors: [] };
+  await Promise.all(
+    (await accounts()).map(async (a) => {
+      out.accounts.push(a.email);
+      const fail = (what: string) => (e: Error) => {
+        out.errors.push(`${a.email}: ${e.message === "RECONNECT" ? "Google signed SB out. Connect it again in Settings." : `${what}: ${e.message}`}`);
+        return [];
+      };
+      let tok: string;
+      try {
+        tok = await accessToken(a);
+      } catch (e) {
+        fail("sign-in")(e as Error);
+        return;
+      }
+      const [ev, em] = await Promise.all([
+        a.scope.includes(CAL) ? events(a.email, tok, from, to).catch(fail("Calendar")) : [],
+        a.scope.includes(MAIL) ? emails(a.email, tok).catch(fail("Gmail")) : [],
+      ]);
+      out.events.push(...ev);
+      out.emails.push(...em);
+    }),
+  );
+  // The same meeting often sits on several calendars.
+  out.events = [...new Map(out.events.map((e) => [e.id, e])).values()].sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
+  out.emails.sort((a, b) => b.at - a.at);
+  return out;
+}

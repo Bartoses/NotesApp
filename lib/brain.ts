@@ -1,15 +1,15 @@
 "use client";
 // Client-side orchestration: save notes locally first, then organize them
 // with the AI whenever we're online. Works offline; the queue drains later.
-import { db, deviceId, kvGet, uid } from "./db";
+import { db, deviceId, kvGet, kvSet, uid } from "./db";
 import type { ProcessedNote } from "./schema";
+import { feedContext, type GoogleFeed } from "./google";
 import { scrubSecrets } from "./secrets";
 import type { Item, Note, Project, Suggestion } from "./types";
 
 const COLORS = ["#6366f1", "#0ea5e9", "#10b981", "#f59e0b", "#ef4444", "#8b5cf6", "#14b8a6", "#ec4899", "#84cc16", "#f97316"];
 
-export const todayISO = () => {
-  const d = new Date();
+export const todayISO = (d = new Date()) => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
 
@@ -229,5 +229,25 @@ export async function brainContext(): Promise<string> {
     const body = n.body.length > 1500 ? n.body.slice(0, 1500) + "…" : n.body;
     lines.push(`### ${n.title} (${date})${n.summary ? `\nSummary: ${n.summary}` : ""}\n${body}`);
   }
+  const feed = await kvGet<GoogleFeed>("googleFeed");
+  if (feed?.accounts.length) lines.push(`\n## Google (as of ${new Date(feed.at).toLocaleString()})\n${feedContext(feed)}`);
   return lines.join("\n");
+}
+
+/** Fetches schedule and inbox, keeping the last copy on the device for offline use. */
+export async function refreshGoogle(maxAgeMs: number): Promise<GoogleFeed | null> {
+  const old = (await kvGet<GoogleFeed>("googleFeed")) ?? null;
+  const code = await passcode();
+  if (!code || !navigator.onLine || (old && Date.now() - old.at < maxAgeMs)) return old;
+  const midnight = new Date();
+  midnight.setHours(0, 0, 0, 0);
+  try {
+    const res = await fetch(`/api/google/feed?from=${midnight.getTime()}`, { headers: { "x-sb-passcode": code } });
+    if (!res.ok) return old;
+    const feed = (await res.json()) as GoogleFeed;
+    await kvSet("googleFeed", feed);
+    return feed;
+  } catch {
+    return old;
+  }
 }
