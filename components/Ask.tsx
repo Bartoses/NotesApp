@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import { brainContext, passcode, todayISO } from "@/lib/brain";
 import { useDictation } from "./hooks";
 import { Icon } from "./icons";
+import { RichText } from "./RichText";
 
 interface Msg {
   role: "user" | "assistant";
@@ -15,7 +16,7 @@ export function Ask({ online }: { online: boolean }) {
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState(false);
-  const endRef = useRef<HTMLDivElement>(null);
+  const lastQ = useRef<HTMLDivElement>(null);
   const dict = useDictation((t) => setQ((p) => (p ? p + " " : "") + t));
 
   async function ask(question: string) {
@@ -42,12 +43,19 @@ export function Ask({ online }: { online: boolean }) {
       const reader = res.body.getReader();
       const dec = new TextDecoder();
       let acc = "";
+      let follow = true; // until the question reaches the top, so a long answer is read from its start
+      const stop = () => (follow = false);
+      window.addEventListener("wheel", stop, { once: true, passive: true });
+      window.addEventListener("touchmove", stop, { once: true, passive: true });
       for (;;) {
         const { done, value } = await reader.read();
         if (done) break;
         acc += dec.decode(value, { stream: true });
         setMsgs((m) => [...m.slice(0, -1), { role: "assistant", content: acc }]);
-        endRef.current?.scrollIntoView({ block: "end" });
+        if (follow && lastQ.current) {
+          lastQ.current.scrollIntoView({ block: "start" });
+          if (lastQ.current.getBoundingClientRect().top < 100) follow = false;
+        }
       }
     } catch (e) {
       setMsgs((m) => [...m.slice(0, -1), { role: "assistant", content: `Couldn't answer: ${e instanceof Error ? e.message : e}` }]);
@@ -73,11 +81,10 @@ export function Ask({ online }: { online: boolean }) {
       )}
       <div className="chat">
         {msgs.map((m, i) => (
-          <div key={i} className={`bubble ${m.role}`}>
-            {m.content || (busy && i === msgs.length - 1 ? "Thinking…" : "")}
+          <div key={i} className={`bubble ${m.role}`} ref={i === msgs.length - 2 ? lastQ : undefined}>
+            {m.role === "user" ? m.content : m.content ? <RichText text={m.content} /> : busy && i === msgs.length - 1 ? "Thinking…" : ""}
           </div>
         ))}
-        <div ref={endRef} />
       </div>
       <form
         className="ask-bar"
