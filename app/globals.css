@@ -350,3 +350,7 @@ button.item-text { display: -webkit-box; }
 .view > .chips { gap: 6px; }
 .view > .chips .pill { padding: 8px 12px; gap: 5px; }
 .composer .levels { margin: 4px 16px 6px; flex: none; }
+/* iPhones draw an empty date as a blank box */
+.due-box { position: relative; }
+.due-box.unset input:not(:focus) { color: transparent; }
+.due-box.unset:not(:focus-within)::after { content: "Add"; position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--accent); font-weight: 600; pointer-events: none; }

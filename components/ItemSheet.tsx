@@ -64,7 +64,9 @@ export function ItemSheet({
             </div>
             <label className="action">
               <Icon name="calendar" size={20} /> <span className="grow">Due date</span>
+              <span className={due ? "due-box" : "due-box unset"}>
               <input type="date" value={due} onChange={(e) => setDue(e.target.value)} />
+              </span>
             </label>
             {due !== (item.due ?? "") && (
               <button className="big" onClick={() => onChange({ due: due || null, later: null }, due ? "Due date saved." : "Due date removed.")} type="button">

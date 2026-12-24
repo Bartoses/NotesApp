@@ -39,7 +39,7 @@ export function NoteDetail({
   const waiting = new Set(waitingUpdates(suggestions, items));
   const updates = suggestions.filter((s) => s.noteId === note.id && s.kind === "todo_update" && (s.status === "approved" || waiting.has(s)));
   // A reference only repeats the note, which is right here.
-  const mine = items.filter((i) => i.noteId === note.id && i.type !== "reference").sort((a, b) => Number(a.status !== "open") - Number(b.status !== "open") || Number(!isTask(a)) - Number(!isTask(b)) || byImportance(a, b));
+  const mine = items.filter((i) => i.noteId === note.id && (i.type !== "reference" || isTask(i))).sort((a, b) => Number(a.status !== "open") - Number(b.status !== "open") || Number(!isTask(a)) - Number(!isTask(b)) || byImportance(a, b));
   const long = note.source !== "email" && note.body.length > 500;
 
   return (

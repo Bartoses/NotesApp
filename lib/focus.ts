@@ -3,7 +3,8 @@ import { PRIORITIES, type Item } from "./types";
 
 const TASKS = new Set<Item["type"]>(["action", "follow_up", "event", "question"]);
 
-export const isTask = (i: Item) => TASKS.has(i.type);
+/** To-dos, plus anything the user gave a priority: an idea marked Highest is something to act on. */
+export const isTask = (i: Item) => TASKS.has(i.type) || !!i.wanted || i.priority === "highest" || !!i.edited?.includes("priority");
 const rank = (i: Item) => PRIORITIES.indexOf(i.priority);
 export const byImportance = (a: Item, b: Item) => rank(a) - rank(b) || (a.due ?? "9999").localeCompare(b.due ?? "9999") || a.createdAt - b.createdAt;
 

@@ -58,7 +58,12 @@ export function planNote(note: Note, p: ProcessedNote, known: Known, uid: () => 
   const chosen = note.pinned?.priority; // picked while writing: it goes for every to-do in the note
   const raised: ProcessedNote["updates"] = [];
 
-  for (const it of p.items) {
+  // A priority was picked but nothing was pulled out: the note itself is the thing to do.
+  const lines: ProcessedNote["items"] =
+    chosen && !p.items.length && !p.updates?.length
+      ? [{ existing: null, type: "action", text: p.title || note.title, project: null, person: null, due: null, priority: chosen, sourceQuote: "" }]
+      : p.items;
+  for (const it of lines) {
     const fresh: Item = {
       id: uid(),
       noteId: note.id,
@@ -68,6 +73,7 @@ export function planNote(note: Note, p: ProcessedNote, known: Known, uid: () => 
       person: it.person ?? undefined,
       due: it.due,
       priority: chosen ?? it.priority,
+      ...(chosen && (it.type !== "reference" || lines.length === 1) ? { wanted: true as const } : {}),
       status: "open",
       sourceQuote: it.sourceQuote,
       createdAt: now,
