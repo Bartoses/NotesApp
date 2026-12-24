@@ -2,14 +2,16 @@
 import { useEffect, useRef, useState } from "react";
 import { passcode } from "@/lib/brain";
 
-/** Makes the read-only key that lets Cursor read work notes. */
+const OFF = { active: false, write: false, lastUsed: null };
+
+/** Makes the key that lets Cursor read work notes and, if turned on, change them. */
 export function WorkSettings({ onMsg, show }: { onMsg: (m: string) => void; show: boolean }) {
-  const [state, setState] = useState<{ active: boolean; lastUsed: string | null }>({ active: false, lastUsed: null });
+  const [state, setState] = useState<{ active: boolean; write: boolean; lastUsed: string | null }>(OFF);
   const [config, setConfig] = useState("");
   const ref = useRef<HTMLElement>(null);
 
-  async function call(method: string) {
-    const r = await fetch("/api/work-key", { method, headers: { "x-sb-passcode": await passcode() } });
+  async function call(method: string, body?: unknown) {
+    const r = await fetch("/api/work-key", { method, headers: { "x-sb-passcode": await passcode() }, body: body ? JSON.stringify(body) : undefined });
     const j = await r.json().catch(() => ({ error: `HTTP ${r.status}` }));
     if (!r.ok) throw new Error(j.error);
     return j;
@@ -23,25 +25,34 @@ export function WorkSettings({ onMsg, show }: { onMsg: (m: string) => void; show
 
   const run = (fn: () => Promise<void>) => () => fn().catch((e) => onMsg(e instanceof TypeError ? "You're offline." : e.message));
   const create = run(async () => {
-    if (state.active && !confirm("Make a new key? Cursor stops reading your notes until you paste in the new one.")) return;
+    if (state.active && !confirm("Make a new key? Cursor stops working with SB until you paste in the new one.")) return;
     const { key } = await call("POST");
     setConfig(JSON.stringify({ mcpServers: { sb: { url: `${location.origin}/api/mcp`, headers: { Authorization: `Bearer ${key}` } } } }, null, 2));
-    setState({ active: true, lastUsed: null });
+    setState((s) => ({ active: true, write: s.active && s.write, lastUsed: null }));
   });
   const remove = run(async () => {
-    if (!confirm("Turn off the Cursor connection? It can no longer read your notes.")) return;
+    if (!confirm("Turn off the Cursor connection? It can no longer reach your notes.")) return;
     await call("DELETE");
     setConfig("");
-    setState({ active: false, lastUsed: null });
+    setState(OFF);
   });
 
   return (
     <section className="card form cursor-settings" ref={ref}>
       <h3>Cursor</h3>
       <p className="muted small">
-        Lets Cursor read your <b>work</b> to-dos and notes. It can&apos;t see personal ones or emails, and can&apos;t change anything. What it reads goes to the AI your work uses.
+        Lets Cursor read your <b>work</b> to-dos and notes. It can&apos;t see personal ones or emails. What it reads goes to the AI your work uses.
       </p>
-      {state.active && !config && <p className="small">{state.lastUsed ? `Last read ${new Date(state.lastUsed).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}.` : "On. Not read yet."}</p>}
+      {state.active && !config && <p className="small">{state.lastUsed ? `Last used ${new Date(state.lastUsed).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}.` : "On. Not used yet."}</p>}
+      {state.active && (
+        <label className="switch">
+          <span className="grow">
+            Let Cursor make changes
+            <span className="muted small">Add work to-dos and notes, mark to-dos done, change dates and priorities. Never delete. You can undo to-do changes in Review.</span>
+          </span>
+          <input type="checkbox" role="switch" checked={state.write} aria-label="Let Cursor make changes" onChange={run(async () => setState(await call("PATCH", { write: !state.write })))} />
+        </label>
+      )}
       {config ? (
         <>
           <ol className="steps">

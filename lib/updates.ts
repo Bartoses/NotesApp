@@ -8,7 +8,7 @@ const OWN_WORDS = new Set<Note["source"]>(["typed", "dictated", "siri"]);
 /** More changes than this from one note looks like a misunderstanding, so all of them wait in Review. */
 const MAX_AT_ONCE = 8;
 
-const realDay = (d: string | null | undefined): d is string => !!d && /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d)) && new Date(d).toISOString().startsWith(d);
+export const realDay = (d: string | null | undefined): d is string => !!d && /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d)) && new Date(d).toISOString().startsWith(d);
 
 /** Hides a to-do from Focus until a day. A later deadline stays; an earlier one moves along. */
 export const putOff = (i: Item, day: string): Partial<Item> => ({ later: day, due: i.due && i.due < day ? day : (i.due ?? null) });
@@ -44,7 +44,8 @@ export function openList(note: Note, items: Item[], projects: Project[]): { open
   return { open, refs };
 }
 
-function patchFor(i: Item, u: Said): Partial<Item> | null {
+/** What a change means for a to-do. Null when it already is that way. */
+export function patchFor(i: Item, u: Pick<Said, "change" | "date">): Partial<Item> | null {
   switch (u.change) {
     case "done":
       return { status: "done" };

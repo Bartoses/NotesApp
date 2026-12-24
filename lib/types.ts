@@ -17,7 +17,7 @@ export interface Note {
   body: string; // secrets already removed
   createdAt: number;
   updatedAt: number;
-  source: "typed" | "dictated" | "apple-notes" | "import" | "email" | "siri" | "heads-up";
+  source: "typed" | "dictated" | "apple-notes" | "import" | "email" | "siri" | "heads-up" | "cursor";
   status: "pending" | "processing" | "processed" | "error";
   error?: string;
   summary?: string;
@@ -62,7 +62,7 @@ export interface Project {
 
 export interface TodoUpdate {
   itemId: string;
-  change: "done" | "drop" | "put_off" | "due" | "highest_priority" | "high_priority" | "normal_priority" | "low_priority" | "same";
+  change: "done" | "drop" | "put_off" | "due" | "highest_priority" | "high_priority" | "normal_priority" | "low_priority" | "same" | "added";
   date?: string | null;
   patch: Partial<Item>;
   before?: Partial<Item>; // what the patch replaced
@@ -80,6 +80,7 @@ export interface Suggestion {
   time?: string | null; // HH:MM 24h
   durationMinutes?: number | null;
   to?: string | null;
+  by?: "cursor"; // made by the work assistant, not heard in a note
   status: "pending" | "approved" | "rejected";
   createdAt: number;
 }

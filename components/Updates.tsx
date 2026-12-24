@@ -17,10 +17,11 @@ function label(s: Suggestion): string {
     normal_priority: "Medium priority",
     low_priority: "Low priority",
     same: "Already on your list",
+    added: "Added",
   }[u.change];
 }
 
-/** To-dos SB changed, or wants to change, because of something you said in a note. */
+/** To-dos SB changed, or wants to change, because of something you said in a note or did in Cursor. */
 export function Updates({ list, reload, onMsg, onOpenNote }: { list: Suggestion[]; reload: () => void; onMsg: (m: string) => void; onOpenNote?: (id: string) => void }) {
   const run = (fn: () => Promise<string>) => async () => {
     onMsg(await fn());
@@ -32,7 +33,7 @@ export function Updates({ list, reload, onMsg, onOpenNote }: { list: Suggestion[
         {(s) => (
         <div key={s.id} className="update">
           <div className="grow">
-            <span className="update-what">{label(s)}{s.status === "pending" ? "?" : ""}</span>
+            <span className="update-what">{label(s)}{s.by === "cursor" && ", from Cursor"}{s.status === "pending" ? "?" : ""}</span>
             <b>{s.title}</b>
             {s.details && (
               <button className="update-quote" onClick={() => onOpenNote?.(s.noteId)} disabled={!onOpenNote} type="button">

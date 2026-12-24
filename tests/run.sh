@@ -42,7 +42,7 @@ if [ $# -gt 0 ]; then lane 5 "$@"; else
   lane 5 heads prio siri &
   lane 6 drive nav export &
   lane 7 mobile sort ui2 safety &
-  lane 8 snow menu home sync &
+  lane 8 snow menu home sync cursor &
   lane 9 things off g mail &
   wait
 fi

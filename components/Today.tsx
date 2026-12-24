@@ -263,7 +263,7 @@ export function Today({
       {updated > 0 && (
         <button className="updated" onClick={onSeeUpdates} type="button">
           <Icon name="check" size={18} />
-          <span className="grow">{updated === 1 ? "1 to-do update" : `${updated} to-do updates`} from your notes</span>
+          <span className="grow">{updated === 1 ? "1 to-do update" : `${updated} to-do updates`}</span>
           <b>Check</b>
         </button>
       )}

@@ -26,8 +26,10 @@ create table if not exists sb.capture_key (
   only_row boolean primary key default true check (only_row),
   key_hash text not null, device text not null, tz text not null, day text, used int not null default 0
 );
--- The one key that lets a work assistant read work notes (and nothing else). Only its hash is stored.
+-- The one key that lets a work assistant read work notes . Only its hash is stored.
 create table if not exists sb.work_key (only_row boolean primary key default true check (only_row), key_hash text not null, last_used timestamptz);
+alter table sb.work_key add column if not exists can_write boolean not null default false; -- may it also add and change work to-dos?
+alter table sb.work_key add column if not exists day text, add column if not exists used int not null default 0;
 -- When SB last looked for things to point out, so it happens once a day.
 create table if not exists sb.heads_run (only_row boolean primary key default true check (only_row), day text, last_day text, runs int not null default 0, at timestamptz not null);
 -- When SB last suggested times for the week.

@@ -8,6 +8,7 @@ export interface Pick {
   days: number | null; // added in the last so many days; null for any time
   project: string | null; // project id
   text: boolean; // the notes' own words as well
+  ids?: boolean; // with a short id per to-do, so the work assistant can change it
 }
 export interface Brain {
   notes: Note[];
@@ -16,17 +17,26 @@ export interface Brain {
 }
 const MAX_NOTES = 50;
 
-export function exportText({ notes, items, projects }: Brain, pick: Pick, now = Date.now()): { text: string; todos: number; notes: number } {
+/** The short id the work assistant uses for a to-do. */
+export const shortId = (i: Item) => i.id.slice(0, 8);
+
+/** Only what is clearly in the area: a note that also touches the other one stays out. */
+export function within({ notes, projects }: Omit<Brain, "items">, area: Pick["area"]) {
   const pmap = new Map(projects.map((p) => [p.id, p]));
   const nmap = new Map(notes.map((n) => [n.id, n]));
-  const since = pick.days === null ? 0 : now - pick.days * 86400000;
-  // Only what is clearly in the chosen area: a note that also touches the other one stays out.
   const noteIn = (n: Note | undefined) => {
-    if (pick.area === "all") return true;
+    if (area === "all") return true;
     const areas = [...(n?.area ? [n.area] : []), ...(n?.projects ?? []).flatMap((id) => pmap.get(id)?.area ?? [])];
-    return areas.length > 0 && areas.every((a) => a === pick.area);
+    return areas.length > 0 && areas.every((a) => a === area);
   };
-  const itemIn = (i: Item) => (pick.area === "all" ? true : i.projectId && pmap.has(i.projectId) ? pmap.get(i.projectId)!.area === pick.area : noteIn(nmap.get(i.noteId)));
+  const itemIn = (i: Item) => (area === "all" ? true : i.projectId && pmap.has(i.projectId) ? pmap.get(i.projectId)!.area === area : noteIn(nmap.get(i.noteId)));
+  return { noteIn, itemIn };
+}
+
+export function exportText({ notes, items, projects }: Brain, pick: Pick, now = Date.now()): { text: string; todos: number; notes: number } {
+  const pmap = new Map(projects.map((p) => [p.id, p]));
+  const since = pick.days === null ? 0 : now - pick.days * 86400000;
+  const { noteIn, itemIn } = within({ notes, projects }, pick.area);
 
   const todos = items
     .filter((i) => onList(i) && itemIn(i) && i.createdAt >= since && (!pick.project || i.projectId === pick.project))
@@ -52,7 +62,7 @@ export function exportText({ notes, items, projects }: Brain, pick: Pick, now = 
     out.push(`\n## ${name}`);
     for (const i of list) {
       const more = [i.due && `due ${i.due}`, i.person && !i.text.toLowerCase().includes(i.person.toLowerCase()) && `with ${i.person}`].filter(Boolean).join(", ");
-      out.push(`- [${i.priority}] ${i.text}${more ? ` (${more})` : ""}`);
+      out.push(`- [${i.priority}] ${i.text}${more ? ` (${more})` : ""}${pick.ids ? ` {id: ${shortId(i)}}` : ""}`);
     }
   }
   if (words.length) out.push("\n# Notes in full");

@@ -28,7 +28,7 @@ export default function Privacy() {
         <li>Files from Google Drive and whole emails are not stored by SB.</li>
         <li>Google sign-in access, notes and to-dos are stored encrypted in a private database hosted by Neon. The app runs on Vercel.</li>
         <li>When the owner asks SB a question or saves a note, and once a day to look for things worth pointing out, the text needed is sent to Anthropic&apos;s Claude API to produce the answer.</li>
-        <li>The owner can let a work assistant read work notes and to-dos. Nothing from Google is included in that.</li>
+        <li>The owner can let a work assistant read work notes and to-dos and, if turned on, add and change them. Nothing from Google is included in that.</li>
         <li>If the morning summary is on, it is sent encrypted through the phone maker&apos;s or browser&apos;s notification service.</li>
       </ul>
       <p>Google data is shared with no one else, and is not used for advertising or to train general AI models.</p>

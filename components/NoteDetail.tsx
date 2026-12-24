@@ -75,7 +75,7 @@ export function NoteDetail({
         </div>
         <h1>{note.title}</h1>
         <div className="item-meta">
-          <span>{new Date(note.createdAt).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</span>
+          <span>{new Date(note.createdAt).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}{note.source === "cursor" && ", from Cursor"}</span>
           {note.projects.map((id) => (
             <ProjectChip key={id} p={pmap.get(id)} onClick={() => onOpenProject(id)} />
           ))}

@@ -72,7 +72,7 @@ export function Review({
       <Noticed about={about} reload={reload} />
       {made.length > 0 && (
         <section>
-          <h2>Updated from your notes</h2>
+          <h2>Recent changes</h2>
           <Updates list={made} reload={reload} onMsg={onMsg} onOpenNote={onOpenNote} />
         </section>
       )}

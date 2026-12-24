@@ -23,7 +23,7 @@ suggests calendar events and emails that you approve.
 - **Live themes**: projects, people and work/personal are matched on the device while a note is written
   (`lib/live.ts`); tap to keep or remove. The AI finalizes after saving and never drops what was picked by hand.
 - **Siri notes**: an iPhone shortcut posts dictated text to `/api/capture` with a key that can only add notes
-- **Copy for AI / Cursor**: copy filtered notes as text, or let Cursor read work notes through `/api/mcp` (MCP) with a read-only key; personal notes and anything from email are never included in the connection
+- **Copy for AI / Cursor**: copy filtered notes as text, or let Cursor read work notes through `/api/mcp` (MCP) with its own key, and add or change work to-dos if that is switched on; personal notes and anything from email are never included in the connection
   (Settings creates it). The note is stored first, then organized on the server.
 - **My pages**: one-line cards from other pages, read by the server from a mailbox (`HOME_CARDS_URL`, `HOME_CARDS_ANON_KEY`).
   A row each on Today and larger on their own screen, marked *New* when they changed since the last look.
