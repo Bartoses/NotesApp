@@ -9,7 +9,7 @@ import { weatherLine, type Weather } from "@/lib/weather";
 import { Cards } from "./Cards";
 import { Icon } from "./icons";
 import { NoteRow } from "./Notes";
-import { ItemRow } from "./ui";
+import { fmtDue, ItemRow, PRIORITY_LABEL, ProjectChip } from "./ui";
 
 type Panel = "calendar" | "email" | "notes";
 let lastPanel: Panel | null = null; // still open when you come back to Today
@@ -28,7 +28,8 @@ export function Today({
   onOpenItem,
   onOpenNote,
   onOpenProject,
-  onOpenPerson,
+  onTomorrow,
+  other,
   onAllNotes,
   onAllPeople,
   onAllTodos,
@@ -49,7 +50,8 @@ export function Today({
   onOpenItem: (i: Item) => void;
   onOpenNote: (id: string) => void;
   onOpenProject: (id: string) => void;
-  onOpenPerson: (name: string) => void;
+  onTomorrow: (i: Item) => void;
+  other: { name: string; count: number; onShow: () => void } | null; // what the other half of life has waiting
   onAllNotes: () => void;
   onAllPeople: () => void;
   onAllTodos: () => void;
@@ -67,14 +69,14 @@ export function Today({
   const pmap = new Map(projects.map((p) => [p.id, p]));
   const today = todayISO();
   const now = Date.now();
-  const hour = new Date().getHours();
 
   const snow = weather && now - weather.at < 18 * 3600000 ? weatherLine(weather) : null;
   const focus = focusList(items, today);
   const next = feed?.events.find((e) => !e.allDay && onDay(e, today) && Date.parse(e.end) > now);
-  const people = new Map<string, number>();
-  for (const i of items) if (i.status === "open" && i.type === "follow_up" && i.person) people.set(i.person, (people.get(i.person) ?? 0) + 1);
-  const waiting = [...people].sort((a, b) => b[1] - a[1]);
+  const waiting = new Set(items.filter((i) => i.status === "open" && i.type === "follow_up" && i.person).map((i) => i.person)).size;
+  const [first] = focus;
+  const firstDue = first && fmtDue(first.due);
+  const pressing = first && (first.priority === "highest" || first.priority === "high" || (!!first.due && first.due <= today));
 
   const google = !!feed?.accounts.length;
   const pills: [Panel, string, number][] = [
@@ -82,10 +84,21 @@ export function Today({
     ...(notes.length ? ([["notes", "Recent notes", 0]] as [Panel, string, number][]) : []),
   ];
 
+  const pagesFirst = cards.some((c) => c.urgent);
+  const pages = <Cards cards={cards} today={today} />;
+  const row = (i: Item) => (
+    <ItemRow key={i.id} item={i} project={i.projectId ? pmap.get(i.projectId) : undefined} onToggle={() => onToggle(i)} onOpen={() => onOpenItem(i)} onOpenProject={i.projectId ? () => onOpenProject(i.projectId!) : undefined} />
+  );
+
   return (
-    <div className="view">
-      <h1>{hour < 5 ? "Still up" : hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening"}, Sean</h1>
-      <p className="lead">{headline(focus, today, cards)}</p>
+    <div className="view home">
+      <p className="home-date">{new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}</p>
+      <h1>{headline(focus, today, cards)}</h1>
+      {other && (
+        <button className="link home-other" onClick={other.onShow} type="button">
+          {other.count} {other.count === 1 ? "needs" : "need"} attention in {other.name} <Icon name="next" size={16} />
+        </button>
+      )}
 
       {updated > 0 && (
         <button className="updated" onClick={onSeeUpdates} type="button">
@@ -95,17 +108,43 @@ export function Today({
         </button>
       )}
 
-      <Cards cards={cards} today={today} />
-
       <button className="write" onClick={onWrite} type="button">
         {draftText ? (
           <>
             <b>Draft</b> <span className="clip">{draftText}</span>
           </>
         ) : (
-          "Write a note"
+          <>
+            <Icon name="plus" size={20} /> Write a note
+          </>
         )}
       </button>
+
+      {first && (
+        <section className="do-now" aria-label={pressing ? "Do now" : "Good next step"}>
+          <span className="do-now-label">{pressing ? "Do now" : "Good next step"}</span>
+          <button className="do-now-text" onClick={() => onOpenItem(first)} type="button">
+            {first.text}
+          </button>
+          <div className="item-meta">
+            {firstDue && <span className={firstDue.cls}>{firstDue.label}</span>}
+            {!(first.due && first.due <= today) && (first.priority === "highest" || first.priority === "high") && <span>{PRIORITY_LABEL[first.priority]} priority</span>}
+            {first.person && !first.text.toLowerCase().includes(first.person.toLowerCase()) && <span>@{first.person}</span>}
+            <ProjectChip p={first.projectId ? pmap.get(first.projectId) : undefined} onClick={() => onOpenProject(first.projectId!)} />
+          </div>
+          <div className="do-now-row">
+            <button className="primary" onClick={() => onToggle(first)} type="button">
+              <Icon name="check" size={18} /> Done
+            </button>
+            <button onClick={() => onTomorrow(first)} type="button">
+              Tomorrow
+            </button>
+            <button onClick={() => onOpenItem(first)} type="button">
+              More
+            </button>
+          </div>
+        </section>
+      )}
 
       {next && (
         <a className="next-event" href={next.link} target="_blank" rel="noreferrer">
@@ -119,32 +158,27 @@ export function Today({
           <Icon name="next" size={18} />
         </a>
       )}
-
       {feed?.errors.map((e) => (
         <p key={e} className="small danger">
           {e}
         </p>
       ))}
-      {focus.length > 0 && (
-        <section>
-          <h2>Focus</h2>
-          {focus.slice(0, 3).map((i) => (
-            <ItemRow
-              key={i.id}
-              item={i}
-              project={i.projectId ? pmap.get(i.projectId) : undefined}
-              onToggle={() => onToggle(i)}
-              onOpen={() => onOpenItem(i)}
-              onOpenProject={i.projectId ? () => onOpenProject(i.projectId!) : undefined}
-            />
-          ))}
-          {focus.length > 3 && (
-            <button className="link" onClick={onAllTodos} type="button">
-              All {focus.length} to-dos
-            </button>
-          )}
+
+      {pagesFirst && pages}
+      {focus.length > 1 && (
+        <section className="next-up">
+          <div className="row-between">
+            <h2>Next up</h2>
+            {focus.length > 3 && (
+              <button className="link" onClick={onAllTodos} type="button">
+                All {focus.length} to-dos
+              </button>
+            )}
+          </div>
+          {focus.slice(1, 3).map(row)}
         </section>
       )}
+      {!pagesFirst && pages}
 
       {weather && (
         <button className="next-event weather" onClick={onSnow} type="button">
@@ -157,26 +191,13 @@ export function Today({
         </button>
       )}
 
-      {waiting.length > 0 && (
-        <section>
-          <h2>Waiting on</h2>
-          <div className="chips">
-            {waiting.slice(0, 4).map(([name, n]) => (
-              <button key={name} className="pill" onClick={() => onOpenPerson(name)} type="button">
-                {name} {n > 1 && <b>{n}</b>}
-              </button>
-            ))}
-            {waiting.length > 4 && (
-              <button className="pill quiet" onClick={onAllPeople} type="button">
-                Everyone
-              </button>
-            )}
-          </div>
-        </section>
-      )}
-
       <section>
       <div className="chips" ref={panels}>
+        {waiting > 0 && (
+          <button className="pill" onClick={onAllPeople} type="button">
+            Waiting on <b>{waiting}</b>
+          </button>
+        )}
         {pills.map(([id, label, n]) => (
           <button key={id} className="pill" aria-expanded={panel === id} onClick={() => open(panel === id ? null : id)} type="button">
             {label} {!!n && <b>{n}</b>}

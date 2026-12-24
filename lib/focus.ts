@@ -16,6 +16,9 @@ export function focusList(items: Item[], today: string): Item[] {
     .sort((a, b) => bucket(a) - bucket(b) || byImportance(a, b));
 }
 
+/** How many things can't wait: due by today, or marked Highest. */
+export const pressingCount = (items: Item[], today: string, cards: Card[] = []) => focusList(items, today).filter((i) => i.priority === "highest" || (i.due && i.due <= today)).length + cards.filter((c) => c.urgent).length;
+
 /** One calm line about the day; never a big scary number of "important" things. */
 export function headline(focus: Item[], today: string, cards: Card[] = []): string {
   const urgent = cards.filter((c) => c.urgent);
@@ -23,5 +26,5 @@ export function headline(focus: Item[], today: string, cards: Card[] = []): stri
   if (due) return `${due} ${due === 1 ? "thing is" : "things are"} due.`;
   if (urgent.length) return `${urgent.length === 1 ? "One of your pages needs" : `${urgent.length} of your pages need`} attention.`;
   if (!focus.length) return "You're all clear.";
-  return rank(focus[0]) < 2 ? "Nothing due today. Here's what matters most." : "Nothing urgent today.";
+  return rank(focus[0]) < 2 ? "Nothing due today." : "Nothing urgent today.";
 }

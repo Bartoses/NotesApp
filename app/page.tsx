@@ -20,14 +20,28 @@ import { PRIORITY_LABEL } from "@/components/ui";
 import { Snow } from "@/components/Snow";
 import { Today } from "@/components/Today";
 import { Schedule } from "@/components/Schedule";
-import { cachedCards, cachedWeather, drainQueue, passcode, prioritizeNote, refreshCards, refreshGoogle, refreshWeather } from "@/lib/brain";
+import { todayISO, cachedCards, cachedWeather, drainQueue, passcode, prioritizeNote, refreshCards, refreshGoogle, refreshWeather } from "@/lib/brain";
 import type { Card } from "@/lib/cards";
 import type { GoogleFeed } from "@/lib/google";
 import { db, kvGet, kvSet } from "@/lib/db";
 import { syncNow } from "@/lib/sync";
-import { waitingUpdates, withPatch } from "@/lib/updates";
-import type { Area, Item, Priority } from "@/lib/types";
+import { putOff, waitingUpdates, withPatch } from "@/lib/updates";
+import type { Item, Note, Priority, Project } from "@/lib/types";
+import type { Show } from "@/lib/area";
+import { pressingCount } from "@/lib/focus";
+import { useShow } from "@/components/useShow";
 import type { Weather } from "@/lib/weather";
+
+/** The part of the brain that belongs to one half of life. */
+function only<T extends { projects: Project[]; notes: Note[]; items: Item[] }>(brain: T, area: Show): T {
+  if (area === "all") return brain;
+  const projects = brain.projects.filter((p) => p.area === area);
+  const pids = new Set(projects.map((p) => p.id));
+  const notes = brain.notes.filter((n) => !n.area || n.area === area);
+  const nids = new Set(notes.map((n) => n.id));
+  const items = brain.items.filter((i) => (i.projectId ? pids.has(i.projectId) : nids.has(i.noteId)));
+  return { ...brain, projects, notes, items };
+}
 
 export default function Home() {
   const brain = useBrain();
@@ -38,9 +52,10 @@ export default function Home() {
   const setOpenNote = (id: string) => nav({ note: id, item: null });
   const openItem = (i: Item) => nav({ item: i.id });
   const [searching, setSearching] = useState(false);
-  const [area, setArea] = useState<"all" | Area>("all");
+  const [area, setArea] = useState<Show>("all");
   const [toast, setToast] = useState<string | null>(null);
   const [undo, setUndo] = useState<Item[] | null>(null);
+  const [show, setShow] = useShow(tab !== "today" || composing || Boolean(openNote || view.item || undo));
   const [needsCode, setNeedsCode] = useState(false);
   const { reload } = brain;
 
@@ -181,15 +196,15 @@ export default function Home() {
     if (pendingCount) drain();
   }, [pendingCount, drain]);
 
-  const filtered = useMemo(() => {
-    if (area === "all") return brain;
-    const projects = brain.projects.filter((p) => p.area === area);
-    const pids = new Set(projects.map((p) => p.id));
-    const notes = brain.notes.filter((n) => !n.area || n.area === area);
-    const nids = new Set(notes.map((n) => n.id));
-    const items = brain.items.filter((i) => (i.projectId ? pids.has(i.projectId) : nids.has(i.noteId)));
-    return { ...brain, projects, notes, items };
-  }, [brain, area]);
+  const filtered = useMemo(() => only(brain, area), [brain, area]); // Browse
+  const mine = useMemo(() => only(brain, show), [brain, show]); // Today
+  const other = useMemo(() => {
+    if (show === "all") return null;
+    const them = show === "work" ? "personal" : "work";
+    const here = new Set(mine.items.map((i) => i.id));
+    const count = pressingCount(only(brain, them).items.filter((i) => !here.has(i.id)), todayISO(), cards.filter((c) => c.area === them));
+    return count ? { name: them === "work" ? "Work" : "Personal", count, onShow: () => setShow(them) } : null;
+  }, [brain, show, mine, cards, setShow]);
 
   /** Changes a to-do and offers to undo it. */
   async function change(i: Item, patch: Partial<Item>, message: string) {
@@ -217,7 +232,11 @@ export default function Home() {
   }
   const toggle = (i: Item) => change(i, { status: i.status === "open" ? "done" : "open" }, i.status === "open" ? "Done." : "Reopened.");
   const goProject = (id: string) => nav({ tab: "projects", project: id, note: null, item: null });
-  const goPerson = (name: string) => nav({ tab: "people", person: name, note: null, item: null });
+  const tomorrow = (i: Item) => {
+    const d = new Date();
+    d.setDate(d.getDate() + 1);
+    return change(i, putOff(i, todayISO(d)), "Back tomorrow.");
+  };
 
   // Changes SB made because of a note stay announced on Today until Review has been opened.
   const [seen, setSeen] = useState<number | null>(null);
@@ -259,7 +278,7 @@ export default function Home() {
   useFreshVersion(brain.loaded && !overlay && !composing && (tab === "today" || tab === "snow" || browsing) && !searching && !undo);
   const isOn = (t: Tab) => tab === t || (t === "todos" && (browsing || tab === "sort" || tab === "export")) || (t === "today" && tab === "snow");
   const tabButton = (t: (typeof tabs)[number]) => (
-    <button key={t.id} className={isOn(t.id) ? "active" : ""} aria-current={isOn(t.id) ? "page" : undefined} onClick={() => go(t.id)} type="button">
+    <button key={t.id} className={isOn(t.id) ? "active" : ""} aria-current={isOn(t.id) ? "page" : undefined} onClick={() => (t.id === "todos" && !browsing && setArea("all"), go(t.id))} type="button">
       <Icon name={t.icon} />
       <span>{t.label}</span>
       {!!t.badge && <span className="badge">{t.badge}</span>}
@@ -274,7 +293,7 @@ export default function Home() {
           {!online && <span className="offline">Offline</span>}
         </button>
         <div className="row">
-          <button className="icon-btn" onClick={() => (go("notes"), setSearching(true))} title="Search notes" aria-label="Search notes" type="button">
+          <button className="icon-btn" onClick={() => (setArea("all"), go("notes"), setSearching(true))} title="Search notes" aria-label="Search notes" type="button">
             <Icon name="search" />
           </button>
           <button className="icon-btn" onClick={() => go("settings")} title="Settings" aria-label="Settings" type="button">
@@ -286,7 +305,7 @@ export default function Home() {
       {(tab === "today" || browsing) && (
         <div className="seg area" role="group" aria-label="Show">
           {(["all", "personal", "work"] as const).map((a) => (
-            <button key={a} aria-pressed={area === a} onClick={() => setArea(a)} type="button">
+            <button key={a} aria-pressed={(tab === "today" ? show : area) === a} onClick={() => (tab === "today" ? setShow(a) : setArea(a))} type="button">
               {{ all: "All", personal: "Personal", work: "Work" }[a]}
             </button>
           ))}
@@ -320,12 +339,12 @@ export default function Home() {
           <p className="empty">Loading…</p>
         ) : tab === "today" ? (
           <Today
-              items={filtered.items}
-              notes={filtered.notes}
+              items={mine.items}
+              notes={mine.notes}
               projects={brain.projects}
               feed={feed}
-              cards={area === "all" ? cards : cards.filter((c) => c.area === area)}
-              weather={area === "work" ? null : weather}
+              cards={show === "all" ? cards : cards.filter((c) => c.area === show)}
+              weather={show === "work" ? null : weather}
               onSnow={() => nav({ tab: "snow" })}
               draftText={draft.text.trim()}
               onWrite={() => nav({ compose: true })}
@@ -333,10 +352,11 @@ export default function Home() {
               onOpenItem={openItem}
               onOpenNote={setOpenNote}
               onOpenProject={goProject}
-              onOpenPerson={goPerson}
-              onAllNotes={() => go("notes")}
-              onAllTodos={() => go("todos")}
-              onAllPeople={() => go("people")}
+              onTomorrow={tomorrow}
+              other={other}
+              onAllNotes={() => (setArea(show), go("notes"))}
+              onAllTodos={() => (setArea(show), go("todos"))}
+              onAllPeople={() => (setArea(show), go("people"))}
               updated={updated}
               onSeeUpdates={() => go("review")}
               schedule={(show) => feed && <Schedule key={show} show={show} feed={feed} reload={reload} onMsg={msg} />}
