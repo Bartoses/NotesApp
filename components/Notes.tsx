@@ -28,7 +28,7 @@ export function NoteRow({ note, projects, onOpen }: { note: Note; projects: Map<
 }
 
 /** Every note, with search across notes and to-dos. Works offline. */
-export function Notes({ notes, items, projects, onOpenNote, onToggle }: { notes: Note[]; items: Item[]; projects: Project[]; onOpenNote: (id: string) => void; onToggle: (i: Item) => void }) {
+export function Notes({ notes, items, projects, focus, onOpenNote, onToggle, onOpenItem }: { notes: Note[]; items: Item[]; projects: Project[]; onOpenNote: (id: string) => void; onToggle: (i: Item) => void; onOpenItem: (i: Item) => void; focus?: boolean }) {
   const [q, setQ] = useState("");
   const [limit, setLimit] = useState(40);
   const pmap = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
@@ -43,13 +43,12 @@ export function Notes({ notes, items, projects, onOpenNote, onToggle }: { notes:
 
   return (
     <div className="view">
-      <h1>Notes</h1>
-      <input type="search" value={q} onChange={(e) => (setQ(e.target.value), setLimit(40))} placeholder="Search notes, to-dos and people" aria-label="Search" />
+      <input type="search" value={q} onChange={(e) => (setQ(e.target.value), setLimit(40))} placeholder="Search notes, to-dos and people" aria-label="Search" autoFocus={focus} />
       {tasks.length > 0 && (
         <section>
           <h2>To-dos</h2>
           {tasks.map((i) => (
-            <ItemRow key={i.id} item={i} project={i.projectId ? pmap.get(i.projectId) : undefined} onToggle={() => onToggle(i)} onOpenNote={() => onOpenNote(i.noteId)} />
+            <ItemRow key={i.id} item={i} project={i.projectId ? pmap.get(i.projectId) : undefined} onToggle={() => onToggle(i)} onOpen={() => onOpenItem(i)} />
           ))}
         </section>
       )}

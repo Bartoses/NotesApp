@@ -1,7 +1,7 @@
 "use client";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { todayISO } from "@/lib/brain";
-import { splitCards, type Card } from "@/lib/cards";
+import type { Card } from "@/lib/cards";
 import { focusList, headline } from "@/lib/focus";
 import { onDay, timeOf, type GoogleFeed } from "@/lib/google";
 import type { Item, Note, Project } from "@/lib/types";
@@ -19,12 +19,13 @@ export function Today({
   draftText,
   onWrite,
   onToggle,
-  onDismiss,
+  onOpenItem,
   onOpenNote,
   onOpenProject,
   onOpenPerson,
   onAllNotes,
   onAllPeople,
+  children,
 }: {
   items: Item[];
   notes: Note[];
@@ -34,12 +35,13 @@ export function Today({
   draftText: string;
   onWrite: () => void;
   onToggle: (i: Item) => void;
-  onDismiss: (i: Item) => void;
+  onOpenItem: (i: Item) => void;
   onOpenNote: (id: string) => void;
   onOpenProject: (id: string) => void;
   onOpenPerson: (name: string) => void;
   onAllNotes: () => void;
   onAllPeople: () => void;
+  children?: ReactNode; // calendar and email
 }) {
   const [all, setAll] = useState(false);
   const pmap = new Map(projects.map((p) => [p.id, p]));
@@ -51,7 +53,6 @@ export function Today({
   const next = feed?.events.find((e) => !e.allDay && onDay(e, today) && Date.parse(e.end) > now);
   const people = new Map<string, number>();
   for (const i of items) if (i.status === "open" && i.type === "follow_up" && i.person) people.set(i.person, (people.get(i.person) ?? 0) + 1);
-  const pages = splitCards(cards);
   const waiting = [...people].sort((a, b) => b[1] - a[1]);
 
   const lead = [
@@ -63,6 +64,8 @@ export function Today({
     <div className="view">
       <h1>{hour < 5 ? "Still up" : hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening"}, Sean</h1>
       <p className="lead">{lead}</p>
+
+      <Cards cards={cards} today={today} />
 
       <button className="write" onClick={onWrite} type="button">
         {draftText ? (
@@ -87,7 +90,15 @@ export function Today({
         </a>
       )}
 
-      <Cards title="Do next" cards={pages.next} today={today} />
+      {!!feed?.accounts.length && (
+        <div className="chips">
+          {[["calendar", "Calendar", 0], ["email", "Email", feed.emails.filter((m) => m.unread).length] as const].map(([id, label, n]) => (
+            <button key={id} className="pill" onClick={() => document.getElementById(String(id))?.scrollIntoView({ block: "start", behavior: "smooth" })} type="button">
+              {label} {!!n && <b>{n}</b>}
+            </button>
+          ))}
+        </div>
+      )}
 
       {focus.length > 0 && (
         <section>
@@ -98,8 +109,7 @@ export function Today({
               item={i}
               project={i.projectId ? pmap.get(i.projectId) : undefined}
               onToggle={() => onToggle(i)}
-              onDismiss={all ? () => onDismiss(i) : undefined}
-              onOpenNote={() => onOpenNote(i.noteId)}
+              onOpen={() => onOpenItem(i)}
               onOpenProject={i.projectId ? () => onOpenProject(i.projectId!) : undefined}
             />
           ))}
@@ -127,7 +137,7 @@ export function Today({
         </section>
       )}
 
-      <Cards title="My pages" cards={pages.rest} today={today} />
+      {children}
 
       {notes.length > 0 && (
         <section>

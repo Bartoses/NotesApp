@@ -88,12 +88,6 @@ export function parseCards(list: unknown[], now = Date.now()): Card[] {
   return good.sort(order).slice(0, MAX_CARDS);
 }
 
-/** "Do next" holds the 3 most urgent; every other card goes under "My pages". */
-export function splitCards(cards: Card[]): { next: Card[]; rest: Card[] } {
-  const next = cards.filter((c) => c.urgent).slice(0, 3);
-  return { next, rest: cards.filter((c) => !next.includes(c)) };
-}
-
 /** "as of Mon" once a card is over 36 hours old, otherwise nothing. */
 export function asOf(c: Card, now = Date.now(), timeZone?: string): string {
   const age = now - Date.parse(c.updatedAt);

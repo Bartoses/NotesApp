@@ -11,6 +11,7 @@ export function NoteDetail({
   projects,
   onClose,
   onToggle,
+  onOpenItem,
   onOpenProject,
   reload,
   onMsg,
@@ -20,6 +21,7 @@ export function NoteDetail({
   projects: Project[];
   onClose: () => void;
   onToggle: (i: Item) => void;
+  onOpenItem: (i: Item) => void;
   onOpenProject: (id: string) => void;
   reload: () => void;
   onMsg: (m: string) => void;
@@ -95,7 +97,7 @@ export function NoteDetail({
           <section>
             <h3>Pulled from this note</h3>
             {mine.map((i) => (
-              <ItemRow key={i.id} item={i} project={i.projectId ? pmap.get(i.projectId) : undefined} onToggle={() => onToggle(i)} />
+              <ItemRow key={i.id} item={i} project={i.projectId ? pmap.get(i.projectId) : undefined} onToggle={() => onToggle(i)} onOpen={() => onOpenItem(i)} />
             ))}
           </section>
         )}

@@ -2,6 +2,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Ask } from "@/components/Ask";
 import { Composer, EMPTY_DRAFT, type Draft } from "@/components/Composer";
+import { ItemSheet } from "@/components/ItemSheet";
+import { useView, type Tab } from "@/components/useView";
 import { useBrain, useDictation, useOnline } from "@/components/hooks";
 import { Icon, Mark, type IconName } from "@/components/icons";
 import { NoteDetail } from "@/components/NoteDetail";
@@ -19,22 +21,22 @@ import { db, kvGet, kvSet } from "@/lib/db";
 import { syncNow } from "@/lib/sync";
 import type { Area, Item } from "@/lib/types";
 
-type Tab = "notes" | "today" | "projects" | "people" | "review" | "ask" | "settings";
-
 export default function Home() {
   const brain = useBrain();
   const online = useOnline();
-  const [tab, setTab] = useState<Tab>("today");
+  const { view, nav, back } = useView();
+  const { tab, project, person, note: openNote, compose: composing } = view;
+  const setTab = useCallback((t: Tab) => nav({ tab: t, note: null, item: null, compose: false }), [nav]);
+  const setOpenNote = (id: string) => nav({ note: id, item: null });
+  const openItem = (i: Item) => nav({ item: i.id });
+  const [searching, setSearching] = useState(false);
   const [area, setArea] = useState<"all" | Area>("all");
-  const [openNote, setOpenNote] = useState<string | null>(null);
-  const [project, setProject] = useState<string | null>(null);
-  const [person, setPerson] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [undo, setUndo] = useState<Item | null>(null);
   const [needsCode, setNeedsCode] = useState(false);
   const { reload } = brain;
 
   // The note being written. Kept on the device as you go, so nothing is lost if the app closes.
-  const [composing, setComposing] = useState(false);
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
   const draftReady = useRef(false);
   const dict = useDictation((t) => setDraft((d) => ({ ...d, spoken: true, text: d.text && !/\s$/.test(d.text) ? `${d.text} ${t}` : d.text + t })));
@@ -48,24 +50,27 @@ export default function Home() {
     if (draftReady.current) kvSet("draft", draft);
   }, [draft]);
   const talk = () => {
-    setComposing(true);
+    nav({ compose: true });
     if (!dict.listening && dict.supported) dict.toggle(); // started by the tap itself, as iPhones require
   };
-  const closeComposer = () => {
-    if (dict.listening) dict.toggle();
-    setComposing(false);
-  };
+  const { listening, toggle: toggleMic } = dict;
+  useEffect(() => {
+    if (!composing && listening) toggleMic(); // also when closed with the phone's back button
+  }, [composing, listening, toggleMic]);
 
   const toastRef = useRef<string | null>(null);
+  const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const msg = useCallback((m: string, quiet = false) => {
     // Quiet messages never replace an important one (e.g. a secrets warning).
     if (quiet && toastRef.current) return;
     toastRef.current = m;
+    setUndo(null);
     setToast(m);
-    setTimeout(() => {
-      if (toastRef.current === m) toastRef.current = null;
-      setToast((t) => (t === m ? null : t));
-    }, m.includes("secret") ? 12000 : 4000);
+    clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => {
+      toastRef.current = null;
+      setToast(null);
+    }, m.includes("secret") ? 12000 : 6000);
   }, []);
 
   const [syncError, setSyncError] = useState<string | null>(null);
@@ -111,7 +116,7 @@ export default function Home() {
     msg(text[r] ?? text.failed);
     setTab(r === "connected" ? "today" : "settings");
     google(0);
-  }, [msg, google]);
+  }, [msg, google, setTab]);
 
   const drain = useCallback(async () => {
     const r = await drainQueue(reload);
@@ -170,41 +175,48 @@ export default function Home() {
     return { ...brain, projects, notes, items };
   }, [brain, area]);
 
-  async function toggle(i: Item) {
-    await (await db()).put("items", { ...i, status: i.status === "open" ? "done" : "open" });
+  /** Changes a to-do and offers to undo it. */
+  async function change(i: Item, patch: Partial<Item>, message: string) {
+    await (await db()).put("items", { ...i, ...patch });
     reload();
+    msg(message);
+    setUndo(i);
   }
-  async function dismiss(i: Item) {
-    await (await db()).put("items", { ...i, status: "dismissed" });
+  async function undoLast() {
+    if (!undo) return;
+    await (await db()).put("items", undo);
     reload();
+    msg("Undone.");
   }
-  const goProject = (id: string) => {
-    setOpenNote(null);
-    setProject(id);
-    setTab("projects");
-  };
-  const goPerson = (name: string) => {
-    setPerson(name);
-    setTab("people");
-  };
+  const toggle = (i: Item) => change(i, { status: i.status === "open" ? "done" : "open" }, i.status === "open" ? "Done." : "Reopened.");
+  const goProject = (id: string) => nav({ tab: "projects", project: id, note: null, item: null });
+  const goPerson = (name: string) => nav({ tab: "people", person: name, note: null, item: null });
 
   const reviewCount = brain.suggestions.filter((s) => s.status === "pending").length + brain.projects.filter((p) => p.isNew).length;
   const note = openNote ? brain.notes.find((n) => n.id === openNote) : null;
+  const item = view.item ? brain.items.find((i) => i.id === view.item) : null;
+  const overlay = Boolean(note || item);
+  useEffect(() => {
+    if (!overlay) return;
+    const key = (e: KeyboardEvent) => e.key === "Escape" && back();
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [overlay, back]);
 
   const tabs: { id: Tab; label: string; icon: IconName; badge?: number }[] = [
     { id: "today", label: "Today", icon: "home" },
-    { id: "projects", label: "Projects", icon: "folder" },
+    { id: "projects", label: "Browse", icon: "folder" },
     { id: "review", label: "Review", icon: "inbox", badge: reviewCount },
     { id: "ask", label: "Ask", icon: "chat" },
   ];
   const go = (t: Tab) => {
-    setTab(t);
-    if (t === "projects") setProject(null);
-    if (t === "people") setPerson(null);
-    window.scrollTo(0, 0);
+    setSearching(false);
+    nav({ tab: t, project: null, person: null, note: null, item: null, compose: false });
   };
+  const browsing = tab === "projects" || tab === "people" || tab === "notes";
+  const isOn = (t: Tab) => tab === t || (t === "projects" && browsing);
   const tabButton = (t: (typeof tabs)[number]) => (
-    <button key={t.id} className={tab === t.id ? "active" : ""} aria-current={tab === t.id ? "page" : undefined} onClick={() => go(t.id)} type="button">
+    <button key={t.id} className={isOn(t.id) ? "active" : ""} aria-current={isOn(t.id) ? "page" : undefined} onClick={() => go(t.id)} type="button">
       <Icon name={t.icon} />
       <span>{t.label}</span>
       {!!t.badge && <span className="badge">{t.badge}</span>}
@@ -219,7 +231,7 @@ export default function Home() {
           {!online && <span className="offline">Offline</span>}
         </button>
         <div className="row">
-          <button className="icon-btn" onClick={() => go("notes")} title="Search notes" aria-label="Search notes" type="button">
+          <button className="icon-btn" onClick={() => (go("notes"), setSearching(true))} title="Search notes" aria-label="Search notes" type="button">
             <Icon name="search" />
           </button>
           <button className="icon-btn" onClick={() => go("settings")} title="Settings" aria-label="Settings" type="button">
@@ -228,7 +240,7 @@ export default function Home() {
         </div>
       </header>
 
-      {(tab === "today" || tab === "projects" || tab === "notes" || tab === "people") && (
+      {(tab === "today" || browsing) && (
         <div className="seg area" role="group" aria-label="Show">
           {(["all", "personal", "work"] as const).map((a) => (
             <button key={a} aria-pressed={area === a} onClick={() => setArea(a)} type="button">
@@ -250,35 +262,44 @@ export default function Home() {
         </button>
       )}
 
+      {browsing && !(tab === "projects" && brain.projects.some((p) => p.id === project)) && !(tab === "people" && person) && (
+        <div className="subtabs" role="group" aria-label="Browse">
+          {(["projects", "people", "notes"] as const).map((t) => (
+            <button key={t} aria-pressed={tab === t} onClick={() => go(t)} type="button">
+              {{ projects: "Projects", people: "People", notes: "Notes" }[t]}
+            </button>
+          ))}
+        </div>
+      )}
+
       <main>
         {!brain.loaded ? (
           <p className="empty">Loading…</p>
         ) : tab === "today" ? (
-          <>
-            <Today
+          <Today
               items={filtered.items}
               notes={filtered.notes}
               projects={brain.projects}
               feed={feed}
               cards={area === "all" ? cards : cards.filter((c) => c.area === area)}
               draftText={draft.text.trim()}
-              onWrite={() => setComposing(true)}
+              onWrite={() => nav({ compose: true })}
               onToggle={toggle}
-              onDismiss={dismiss}
+              onOpenItem={openItem}
               onOpenNote={setOpenNote}
               onOpenProject={goProject}
               onOpenPerson={goPerson}
               onAllNotes={() => go("notes")}
               onAllPeople={() => go("people")}
-            />
+          >
             {feed && <Schedule feed={feed} reload={reload} onMsg={msg} />}
-          </>
+          </Today>
         ) : tab === "notes" ? (
-          <Notes notes={filtered.notes} items={filtered.items} projects={brain.projects} onOpenNote={setOpenNote} onToggle={toggle} />
+          <Notes key={String(searching)} focus={searching} onOpenItem={openItem} notes={filtered.notes} items={filtered.items} projects={brain.projects} onOpenNote={setOpenNote} onToggle={toggle} />
         ) : tab === "projects" ? (
-          <Projects projects={filtered.projects} items={brain.items} notes={brain.notes} selected={project} onSelect={setProject} onToggle={toggle} onOpenNote={setOpenNote} reload={reload} />
+          <Projects projects={filtered.projects} items={brain.items} notes={brain.notes} selected={project} onSelect={(id) => (id ? nav({ project: id }) : back())} onOpenItem={openItem} onToggle={toggle} onOpenNote={setOpenNote} reload={reload} />
         ) : tab === "people" ? (
-          <People items={filtered.items} projects={brain.projects} selected={person} onSelect={setPerson} onToggle={toggle} onOpenNote={setOpenNote} />
+          <People items={filtered.items} projects={brain.projects} selected={person} onSelect={(p) => (p ? nav({ person: p }) : back())} onToggle={toggle} onOpenItem={openItem} />
         ) : tab === "review" ? (
           <Review suggestions={brain.suggestions} projects={brain.projects} reload={reload} onOpenProject={goProject} onOpenNote={setOpenNote} />
         ) : tab === "ask" ? (
@@ -299,12 +320,30 @@ export default function Home() {
       </main>
 
       {note && (
-        <NoteDetail note={note} items={brain.items} projects={brain.projects} onClose={() => setOpenNote(null)} onToggle={toggle} onOpenProject={goProject} reload={reload} onMsg={msg} />
+        <NoteDetail note={note} items={brain.items} projects={brain.projects} onClose={back} onToggle={toggle} onOpenItem={openItem} onOpenProject={goProject} reload={reload} onMsg={msg} />
       )}
 
-      {toast && !composing && (
-        <div className="toast" onClick={() => ((toastRef.current = null), setToast(null))}>
-          {toast}
+      {item && (
+        <ItemSheet
+          item={item}
+          project={brain.projects.find((p) => p.id === item.projectId)}
+          onClose={back}
+          onOpenNote={!note && brain.notes.some((n) => n.id === item.noteId) ? () => nav({ note: item.noteId, item: null }, true) : undefined}
+          onChange={(patch, message) => {
+            back();
+            change(item, patch, message);
+          }}
+        />
+      )}
+
+      {toast && !composing && !item && (
+        <div className="toast" role="status" onClick={() => ((toastRef.current = null), setToast(null))}>
+          <span className="grow">{toast}</span>
+          {undo && (
+            <button onClick={(e) => (e.stopPropagation(), undoLast())} type="button">
+              Undo
+            </button>
+          )}
         </div>
       )}
 
@@ -317,9 +356,9 @@ export default function Home() {
           items={brain.items}
           notes={brain.notes}
           online={online}
-          onClose={closeComposer}
+          onClose={back}
           onSaved={(m) => {
-            setComposing(false);
+            back();
             reload();
             msg(m);
           }}

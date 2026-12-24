@@ -1,27 +1,36 @@
+"use client";
+import { useState } from "react";
 import { asOf, dueLabel, type Card } from "@/lib/cards";
 
-/** A short list of the user's other pages; tapping one opens it. */
-export function Cards({ title, cards, today }: { title: string; cards: Card[]; today: string }) {
+/** The user's other pages as small tiles, most urgent first; tapping one opens it. */
+export function Cards({ cards, today }: { cards: Card[]; today: string }) {
+  const [all, setAll] = useState(false);
   if (!cards.length) return null;
+  const few = Math.max(4, cards.filter((c) => c.urgent).length); // urgent ones are never tucked away
   return (
-    <section>
-      <h2>{title}</h2>
-      {cards.map((c) => {
-        const old = asOf(c);
-        return (
-          <a key={c.id} className="page-card" href={c.url} target="_blank" rel="noopener noreferrer">
-            <span className="grow">
+    <section className="pages">
+      <div className="row-between">
+        <h2>My pages</h2>
+        {cards.length > few && (
+          <button className="link" onClick={() => setAll(!all)} type="button">
+            {all ? "Show fewer" : `Show all ${cards.length}`}
+          </button>
+        )}
+      </div>
+      <div className="tiles">
+        {cards.slice(0, all ? undefined : few).map((c) => {
+          const old = asOf(c);
+          return (
+            <a key={c.id} className={`page-card ${c.urgent ? "urgent" : ""}`} href={c.url} target="_blank" rel="noopener noreferrer">
               <b>{c.title}</b>
-              <span className="page-card-sub">
-                {c.detail && <span>{c.detail}</span>}
-                {c.due && <span className={c.due <= today ? "due" : ""}>{dueLabel(c.due, today)}</span>}
-                {old && <span>{old}</span>}
-              </span>
-            </span>
-            {c.value && <span className={`page-card-value ${c.tone ?? ""}`}>{c.value}</span>}
-          </a>
-        );
-      })}
+              {c.value && <span className={`page-card-value ${c.tone ?? ""}`}>{c.value}</span>}
+              {c.detail && <span className="page-card-detail">{c.detail}</span>}
+              {(c.due || c.urgent) && <span className="page-card-due">{c.due ? dueLabel(c.due, today) : "Urgent"}</span>}
+              {old && <span className="muted">{old}</span>}
+            </a>
+          );
+        })}
+      </div>
     </section>
   );
 }

@@ -17,6 +17,8 @@ const PATHS = {
   bulb: "M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z",
   bookmark: "M7 4h10a1 1 0 0 1 1 1v15l-6-4-6 4V5a1 1 0 0 1 1-1z",
   lock: "M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3",
+  flag: "M6 21V4h11l-2 4 2 4H6",
+  note: "M6 4h9l4 4v12H6zM9 12h7M9 16h5",
 } as const;
 export type IconName = keyof typeof PATHS;
 

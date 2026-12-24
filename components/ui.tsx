@@ -42,18 +42,17 @@ export function ItemRow({
   item,
   project,
   onToggle,
-  onDismiss,
-  onOpenNote,
+  onOpen,
   onOpenProject,
 }: {
   item: Item;
   project?: Project;
   onToggle: () => void;
-  onDismiss?: () => void;
-  onOpenNote?: () => void;
+  onOpen: () => void;
   onOpenProject?: () => void;
 }) {
   const due = fmtDue(item.due);
+  const later = item.status === "open" ? fmtDue(item.later) : null;
   const checkable = item.type === "action" || item.type === "follow_up" || item.type === "event" || item.type === "question";
   return (
     <div className={`item ${item.status !== "open" ? "done" : ""} prio-${item.priority}`}>
@@ -67,22 +66,18 @@ export function ItemRow({
         </span>
       )}
       <div className="item-body">
-        <div className="item-text" onClick={onOpenNote}>
+        <button className="item-text" onClick={onOpen} type="button">
           {item.text}
-        </div>
+        </button>
         <div className="item-meta">
           {item.priority === "high" && <span className="tag high">High</span>}
           {item.type !== "action" && <span>{TYPE_LABEL[item.type]}</span>}
           {due && <span className={due.cls}>{due.label}</span>}
+          {later?.cls.includes("soon") || later?.cls === "due" ? <span>Back {later.label === "Tomorrow" ? "tomorrow" : later.label}</span> : null}
           {item.person && <span className="person">@{item.person}</span>}
           <ProjectChip p={project} onClick={onOpenProject} />
         </div>
       </div>
-      {onDismiss && item.status === "open" && (
-        <button className="icon-btn" onClick={onDismiss} aria-label="Dismiss" type="button">
-          <Icon name="close" size={16} />
-        </button>
-      )}
     </div>
   );
 }

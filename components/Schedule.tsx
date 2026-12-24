@@ -31,13 +31,13 @@ export function Schedule({ feed, reload, onMsg }: { feed: GoogleFeed; reload: ()
   }
 
   return (
-    <div className="view schedule">
+    <div className="schedule">
       {feed.errors.map((e) => (
         <p key={e} className="small danger">
           {e}
         </p>
       ))}
-      <section>
+      <section id="calendar">
         <h2>Schedule</h2>
         <div className="day-tabs">
           {days.map((d, i) => (
@@ -57,7 +57,7 @@ export function Schedule({ feed, reload, onMsg }: { feed: GoogleFeed; reload: ()
           </a>
         ))}
       </section>
-      <section>
+      <section id="email">
         <h2>
           Email <span className="muted small">{unread.length} unread this week</span>
         </h2>

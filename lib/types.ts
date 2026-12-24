@@ -37,6 +37,7 @@ export interface Item {
   projectId?: string;
   person?: string;
   due?: string | null; // YYYY-MM-DD
+  later?: string | null; // put off: hidden from Focus until this day
   priority: Priority;
   status: ItemStatus;
   sourceQuote?: string;

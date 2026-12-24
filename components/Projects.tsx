@@ -14,6 +14,7 @@ export function Projects({
   selected,
   onSelect,
   onToggle,
+  onOpenItem,
   onOpenNote,
   reload,
 }: {
@@ -23,6 +24,7 @@ export function Projects({
   selected: string | null;
   onSelect: (id: string | null) => void;
   onToggle: (i: Item) => void;
+  onOpenItem: (i: Item) => void;
   onOpenNote: (id: string) => void;
   reload: () => void;
 }) {
@@ -40,7 +42,7 @@ export function Projects({
   }
 
   const proj = selected ? projects.find((p) => p.id === selected) : null;
-  if (proj) return <ProjectDetail p={proj} projects={projects} items={items} notes={notes} onBack={() => onSelect(null)} onToggle={onToggle} onOpenNote={onOpenNote} reload={reload} />;
+  if (proj) return <ProjectDetail p={proj} projects={projects} items={items} notes={notes} onBack={() => onSelect(null)} onToggle={onToggle} onOpenItem={onOpenItem} onOpenNote={onOpenNote} reload={reload} />;
 
   const groups: [string, Project[]][] = [
     ["Personal", projects.filter((p) => p.area === "personal")],
@@ -48,24 +50,6 @@ export function Projects({
   ];
   return (
     <div className="view">
-      <div className="row-between">
-        <h1>Projects</h1>
-        <button onClick={() => setAdding(!adding)} type="button">
-          <Icon name="plus" size={16} /> Add
-        </button>
-      </div>
-      {adding && (
-        <div className="card form">
-          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Project name" autoFocus />
-          <select value={area} onChange={(e) => setArea(e.target.value as Area)}>
-            <option value="personal">Personal</option>
-            <option value="work">Work</option>
-          </select>
-          <button className="primary" onClick={add} type="button">
-            Create
-          </button>
-        </div>
-      )}
       {projects.length === 0 && <p className="empty">SB creates projects automatically as it reads your notes. You can also add your own.</p>}
       {groups.map(([label, list]) =>
         list.length ? (
@@ -87,6 +71,21 @@ export function Projects({
           </section>
         ) : null,
       )}
+      <button className="link" onClick={() => setAdding(!adding)} type="button">
+        {adding ? "Cancel" : "Add a project"}
+      </button>
+      {adding && (
+        <div className="card form">
+          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Project name" autoFocus />
+          <select value={area} onChange={(e) => setArea(e.target.value as Area)}>
+            <option value="personal">Personal</option>
+            <option value="work">Work</option>
+          </select>
+          <button className="primary" onClick={add} type="button">
+            Create
+          </button>
+        </div>
+      )}
     </div>
   );
 }
@@ -98,6 +97,7 @@ function ProjectDetail({
   notes,
   onBack,
   onToggle,
+  onOpenItem,
   onOpenNote,
   reload,
 }: {
@@ -107,6 +107,7 @@ function ProjectDetail({
   notes: Note[];
   onBack: () => void;
   onToggle: (i: Item) => void;
+  onOpenItem: (i: Item) => void;
   onOpenNote: (id: string) => void;
   reload: () => void;
 }) {
@@ -158,7 +159,7 @@ function ProjectDetail({
   return (
     <div className="view">
       <button className="link" onClick={onBack} type="button">
-        <Icon name="back" size={18} /> Projects
+        <Icon name="back" size={18} /> Back
       </button>
       <div className="row-between">
         <h1>
@@ -221,7 +222,7 @@ function ProjectDetail({
               <span className="muted">{list.length}</span>
             </h3>
             {list.map((i) => (
-              <ItemRow key={i.id} item={i} onToggle={() => onToggle(i)} onOpenNote={() => onOpenNote(i.noteId)} />
+              <ItemRow key={i.id} item={i} onToggle={() => onToggle(i)} onOpen={() => onOpenItem(i)} />
             ))}
           </section>
         );
@@ -231,7 +232,7 @@ function ProjectDetail({
           {showDone ? "Hide" : "Show"} completed ({mine.filter((i) => i.status === "done").length})
         </button>
       )}
-      {showDone && mine.filter((i) => i.status === "done").map((i) => <ItemRow key={i.id} item={i} onToggle={() => onToggle(i)} />)}
+      {showDone && mine.filter((i) => i.status === "done").map((i) => <ItemRow key={i.id} item={i} onToggle={() => onToggle(i)} onOpen={() => onOpenItem(i)} />)}
       <section>
         <h3>Notes</h3>
         {pnotes.map((n) => (
