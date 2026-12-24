@@ -4,6 +4,8 @@ import { deleteNote, MAX_ATTEMPTS, requeue, updateNoteBody } from "@/lib/brain";
 import type { Item, Note, Project, Suggestion } from "@/lib/types";
 import { waitingUpdates } from "@/lib/updates";
 import { Updates } from "./Updates";
+import { byImportance, isTask } from "@/lib/focus";
+import { Paged } from "./Paged";
 import { Icon } from "./icons";
 import { ItemRow, ProjectChip } from "./ui";
 
@@ -31,11 +33,14 @@ export function NoteDetail({
   onMsg: (m: string) => void;
 }) {
   const [editing, setEditing] = useState(false);
+  const [original, setOriginal] = useState(false);
   const [body, setBody] = useState(note.body);
   const pmap = new Map(projects.map((p) => [p.id, p]));
   const waiting = new Set(waitingUpdates(suggestions, items));
   const updates = suggestions.filter((s) => s.noteId === note.id && s.kind === "todo_update" && (s.status === "approved" || waiting.has(s)));
-  const mine = items.filter((i) => i.noteId === note.id);
+  // A reference only repeats the note, which is right here.
+  const mine = items.filter((i) => i.noteId === note.id && i.type !== "reference").sort((a, b) => Number(a.status !== "open") - Number(b.status !== "open") || Number(!isTask(a)) - Number(!isTask(b)) || byImportance(a, b));
+  const long = note.source !== "email" && note.body.length > 500;
 
   return (
     <div className="sheet" onClick={onClose}>
@@ -64,22 +69,11 @@ export function NoteDetail({
         </div>
         <h1>{note.title}</h1>
         <div className="item-meta">
-          <span className="muted">{new Date(note.createdAt).toLocaleString()}</span>
-          <span className="tag">{note.source}</span>
-          {note.area && <span className="tag">{note.area}</span>}
-          {note.tags.map((t) => (
-            <span key={t} className="tag">
-              #{t}
-            </span>
+          <span>{new Date(note.createdAt).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</span>
+          {note.projects.map((id) => (
+            <ProjectChip key={id} p={pmap.get(id)} onClick={() => onOpenProject(id)} />
           ))}
         </div>
-        {note.projects.length > 0 && (
-          <div className="item-meta">
-            {note.projects.map((id) => {
-              return <ProjectChip key={id} p={pmap.get(id)} onClick={() => onOpenProject(id)} />;
-            })}
-          </div>
-        )}
         {note.status !== "processed" && (
           <div className="card banner">
             {note.status === "error"
@@ -98,7 +92,7 @@ export function NoteDetail({
           </div>
         )}
         {note.secretsRemoved > 0 && <div className="card banner"><Icon name="lock" size={16} /> {note.secretsRemoved} secret(s) were removed from this note. Rotate them if they were real.</div>}
-        {note.summary && <p className="summary">{note.summary}</p>}
+        {long && note.summary && <p>{note.summary}</p>}
         {updates.length > 0 && (
           <section>
             <h3>Updated from this note</h3>
@@ -107,13 +101,11 @@ export function NoteDetail({
         )}
         {mine.length > 0 && (
           <section>
-            <h3>Pulled from this note</h3>
-            {mine.map((i) => (
-              <ItemRow key={i.id} item={i} project={i.projectId ? pmap.get(i.projectId) : undefined} onToggle={() => onToggle(i)} onOpen={() => onOpenItem(i)} />
-            ))}
+            <Paged list={mine} label="to-dos">
+              {(i) => <ItemRow key={i.id} item={i} project={note.projects.length > 1 && i.projectId ? pmap.get(i.projectId) : undefined} onToggle={() => onToggle(i)} onOpen={() => onOpenItem(i)} />}
+            </Paged>
           </section>
         )}
-        <h3>Note</h3>
         {editing ? (
           <>
             <textarea rows={14} value={body} onChange={(e) => setBody(e.target.value)} />
@@ -131,7 +123,14 @@ export function NoteDetail({
             </button>
           </>
         ) : (
-          <div className="pre note-body">{note.body}</div>
+          <>
+            {mine.length > 0 && (
+              <button className="link" onClick={() => setOriginal(!original)} aria-expanded={original} type="button">
+                {original ? "Hide original" : "Show original"}
+              </button>
+            )}
+            {(original || !mine.length) && <div className="pre note-body">{note.body}</div>}
+          </>
         )}
       </div>
     </div>

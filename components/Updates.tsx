@@ -1,5 +1,6 @@
 "use client";
 import { answerUpdate, undoUpdate } from "@/lib/brain";
+import { Paged } from "./Paged";
 import type { Suggestion } from "@/lib/types";
 
 const day = (d?: string | null) => (d ? new Date(`${d}T12:00`).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }) : "");
@@ -11,8 +12,10 @@ function label(s: Suggestion): string {
     drop: "Dropped",
     put_off: `Put off until ${day(u.date)}`,
     due: `Due ${day(u.date)}`,
+    highest_priority: "Highest priority",
     high_priority: "High priority",
-    normal_priority: "Normal priority",
+    normal_priority: "Medium priority",
+    low_priority: "Low priority",
     same: "Already on your list",
   }[u.change];
 }
@@ -25,7 +28,8 @@ export function Updates({ list, reload, onMsg, onOpenNote }: { list: Suggestion[
   };
   return (
     <div>
-      {list.map((s) => (
+      <Paged list={list} size={3} label="updates">
+        {(s) => (
         <div key={s.id} className="update">
           <div className="grow">
             <span className="update-what">{label(s)}{s.status === "pending" ? "?" : ""}</span>
@@ -51,7 +55,8 @@ export function Updates({ list, reload, onMsg, onOpenNote }: { list: Suggestion[
             </button>
           )}
         </div>
-      ))}
+        )}
+      </Paged>
     </div>
   );
 }

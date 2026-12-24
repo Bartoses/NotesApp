@@ -4,7 +4,8 @@ import { todayISO } from "@/lib/brain";
 import type { Item, Project } from "@/lib/types";
 import { putOff } from "@/lib/updates";
 import { Icon } from "./icons";
-import { TYPE_LABEL } from "./ui";
+import { Levels } from "./Todos";
+import { PRIORITY_LABEL } from "./ui";
 
 /** Everything you can do with one to-do. */
 export function ItemSheet({
@@ -40,7 +41,7 @@ export function ItemSheet({
         <div className="actions-head">
           <div className="grow">
             <b>{item.text}</b>
-            <span className="muted small">{[TYPE_LABEL[item.type], item.person && `@${item.person}`, project?.name].filter(Boolean).join(", ")}</span>
+            <span className="muted small">{project?.name}</span>
           </div>
           <button className="icon-btn" onClick={onClose} aria-label="Close" type="button">
             <Icon name="close" size={20} />
@@ -51,6 +52,7 @@ export function ItemSheet({
         </button>
         {open && (
           <>
+            <Levels value={item.priority} onPick={(p) => (p === item.priority ? onClose() : onChange({ priority: p }, `${PRIORITY_LABEL[p]} priority.`))} />
             <div className="actions-row" role="group" aria-label="Put off until">
               <span className="muted small">Put off until</span>
               <button onClick={() => later(1, "tomorrow")} type="button">
@@ -69,9 +71,6 @@ export function ItemSheet({
                 {due ? "Save due date" : "Remove due date"}
               </button>
             )}
-            <button className="action" onClick={() => (item.priority === "high" ? onChange({ priority: "medium" }, "No longer high priority.") : onChange({ priority: "high" }, "Marked high priority."))} type="button">
-              <Icon name="flag" size={20} /> {item.priority === "high" ? "Remove high priority" : "Make high priority"}
-            </button>
           </>
         )}
         {onOpenNote && (

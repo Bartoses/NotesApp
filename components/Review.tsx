@@ -3,6 +3,7 @@ import { googleCalendarUrl, icsFile, mailtoUrl } from "@/lib/calendar";
 import { db } from "@/lib/db";
 import { Icon } from "./icons";
 import { waitingUpdates } from "@/lib/updates";
+import { Paged } from "./Paged";
 import { Updates } from "./Updates";
 import type { Item, Project, Suggestion } from "@/lib/types";
 
@@ -57,7 +58,6 @@ export function Review({
   return (
     <div className="view">
       <h1>Review</h1>
-      <p className="muted small">SB updates to-dos when you say so in a note. Events and emails always wait for you.</p>
       {pending.length + newProjects.length + unsure.length + made.length === 0 && <p className="empty">All clear.</p>}
       {unsure.length > 0 && (
         <section>
@@ -72,7 +72,8 @@ export function Review({
         </section>
       )}
       {pending.length > 0 && <h2>Events and emails</h2>}
-      {pending.map((s) => (
+      <Paged list={pending} size={2} label="suggestions">
+      {(s) => (
         <div key={s.id} className="card suggestion">
           <div className="when">
             <Icon name={s.kind === "calendar_event" ? "calendar" : "mail"} size={17} />
@@ -109,7 +110,8 @@ export function Review({
             </button>
           </div>
         </div>
-      ))}
+      )}
+      </Paged>
       {newProjects.length > 0 && (
         <section>
           <div className="row-between">
@@ -118,16 +120,17 @@ export function Review({
               Keep all
             </button>
           </div>
-          {newProjects.map((p) => (
+          <Paged list={newProjects} size={4} label="projects">
+          {(p) => (
             <button key={p.id} className="project-row" onClick={() => onOpenProject(p.id)} type="button">
               <span className="dot" style={{ background: p.color }} />
               <div className="grow">
                 <strong>{p.name}</strong> <span className="tag">{p.area}</span>
-                {p.description && <div className="muted small">{p.description}</div>}
               </div>
               <span className="muted"><Icon name="next" size={18} /></span>
             </button>
-          ))}
+          )}
+          </Paged>
         </section>
       )}
     </div>

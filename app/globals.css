@@ -293,7 +293,7 @@ code.block { display: block; margin: 6px 0 8px; padding: 10px 12px; border-radiu
 .subtabs { display: flex; gap: 20px; padding: 18px 16px 6px; }
 .subtabs button { background: none; border: none; padding: 4px 0; min-height: 44px; font-size: 25px; font-weight: 650; letter-spacing: -.02em; color: var(--muted); }
 .subtabs button[aria-pressed="true"] { color: var(--text); }
-#calendar, #email { scroll-margin-top: 76px; }
+
 .toast { display: flex; align-items: center; gap: 12px; }
 .toast button { background: none; border: none; color: inherit; font-weight: 700; text-decoration: underline; min-height: 40px; margin: -8px -8px -8px 0; }
 button.item-text { display: block; width: 100%; background: none; border: none; border-radius: 6px; padding: 0; text-align: left; }
@@ -326,3 +326,26 @@ button.item-text { display: block; width: 100%; background: none; border: none; 
 .update-quote:disabled { opacity: 1; }
 .updated { width: 100%; min-height: 48px; margin-bottom: 14px; border: none; background: var(--soft); text-align: left; gap: 10px; }
 .updated b, .updated svg { color: var(--accent); }
+/* Short lists, four priorities */
+.item-text, .note-row strong, .update b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+button.item-text { display: -webkit-box; }
+.item.prio-highest .check { border-color: var(--high); background: color-mix(in srgb, var(--high) 22%, transparent); }
+.item.prio-low .check { border-style: dashed; }
+.item.done .check { border-style: solid; background: var(--ok); border-color: var(--ok); }
+.tag.highest { background: var(--high); color: var(--bg); font-weight: 600; }
+.pager { display: flex; align-items: center; justify-content: center; gap: 10px; color: var(--muted); font-size: 15px; font-variant-numeric: tabular-nums; }
+.pager .icon-btn:disabled { opacity: .3; }
+.paged > :last-child { border-bottom: none; }
+.levels { margin: 0 0 8px; }
+.levels button { gap: 6px; padding: 6px 4px; min-height: 44px; }
+.levels button[aria-pressed="true"].prio-highest, .levels button[aria-pressed="true"].prio-high { color: var(--high); }
+.actions .levels { margin: 12px 0 0; }
+.pill[aria-expanded="true"], .pill[aria-pressed="true"] { background: var(--accent); color: var(--accent-text); }
+.pill[aria-expanded="true"] b, .pill[aria-pressed="true"] b { color: inherit; }
+.chips { margin-top: 12px; }
+.subtabs { gap: clamp(12px, 4.2vw, 20px); padding-bottom: 0; }
+.subtabs button { font-size: clamp(17px, 5.4vw, 24px); }
+.suggestion .details { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.chips { scroll-margin-top: 84px; }
+.view > .chips { gap: 6px; }
+.view > .chips .pill { padding: 8px 12px; gap: 5px; }

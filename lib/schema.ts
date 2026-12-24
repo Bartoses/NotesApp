@@ -1,10 +1,10 @@
 import { z } from "zod";
 
 export const ProcessedNoteSchema = z.object({
-  title: z.string().describe("Short title for the note, max 8 words"),
-  summary: z.string().describe("1-2 sentence summary"),
+  title: z.string().describe("Short title for the note, max 6 words"),
+  summary: z.string().describe("One short sentence that adds something the title doesn't say"),
   area: z.enum(["work", "personal"]),
-  tags: z.array(z.string()).describe("3-8 lowercase theme tags, e.g. monetization, permissions, family"),
+  tags: z.array(z.string()).describe("2-4 lowercase theme tags, e.g. monetization, permissions, family"),
   projects: z
     .array(
       z.object({
@@ -20,20 +20,20 @@ export const ProcessedNoteSchema = z.object({
       z.object({
         existing: z.string().nullable().describe("ID from the to-do list when that to-do already says the same thing, else null"),
         type: z.enum(["action", "follow_up", "idea", "decision", "question", "event", "reference"]),
-        text: z.string().describe("Rewritten as a clear, self-contained line starting with a verb for actions"),
+        text: z.string().describe("One short line, about 10 words at most, starting with a verb for actions"),
         project: z.string().nullable().describe("Project name from the projects list, or null"),
         person: z.string().nullable().describe("Person involved (who to follow up with / owner), or null"),
         due: z.string().nullable().describe("YYYY-MM-DD if a date or relative date is stated or strongly implied, else null"),
-        priority: z.enum(["high", "medium", "low"]),
+        priority: z.enum(["highest", "high", "medium", "low"]),
         sourceQuote: z.string().describe("Short verbatim fragment of the note this came from"),
       }),
     )
-    .describe("Every actionable or notable thing in the note"),
+    .describe("Every actionable or notable thing in the note, each said once"),
   updates: z
     .array(
       z.object({
         id: z.string().describe("ID from the to-do list"),
-        change: z.enum(["done", "put_off", "due", "drop", "high_priority", "normal_priority"]),
+        change: z.enum(["done", "put_off", "due", "drop", "highest_priority", "high_priority", "normal_priority", "low_priority"]),
         date: z.string().nullable().describe("YYYY-MM-DD for put_off and due, else null"),
         sure: z.boolean().describe("true only if the user clearly said it and exactly one to-do fits"),
         quote: z.string().describe("Short verbatim fragment of the note that says it"),

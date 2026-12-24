@@ -1,11 +1,12 @@
 "use client";
 import { useState } from "react";
 import { Icon } from "./icons";
+import { Paged } from "./Paged";
 import { createNote, todayISO } from "@/lib/brain";
 import { onDay, timeOf, type GoogleEmail, type GoogleFeed } from "@/lib/google";
 
 /** Today's calendar and recent inbox, read-only. */
-export function Schedule({ feed, reload, onMsg }: { feed: GoogleFeed; reload: () => void; onMsg: (m: string) => void }) {
+export function Schedule({ show, feed, reload, onMsg }: { show: "calendar" | "email"; feed: GoogleFeed; reload: () => void; onMsg: (m: string) => void }) {
   const [day, setDay] = useState(0);
   const [allMail, setAllMail] = useState(false);
   const [added, setAdded] = useState<Set<string>>(new Set());
@@ -18,7 +19,7 @@ export function Schedule({ feed, reload, onMsg }: { feed: GoogleFeed; reload: ()
   });
   const events = feed.events.filter((e) => onDay(e, days[day].iso));
   const unread = feed.emails.filter((m) => m.unread);
-  const mail = allMail ? feed.emails : unread.slice(0, 5);
+  const mail = allMail ? feed.emails : unread;
 
   async function add(m: GoogleEmail) {
     setAdded((s) => new Set(s).add(m.id));
@@ -32,13 +33,8 @@ export function Schedule({ feed, reload, onMsg }: { feed: GoogleFeed; reload: ()
 
   return (
     <div className="schedule">
-      {feed.errors.map((e) => (
-        <p key={e} className="small danger">
-          {e}
-        </p>
-      ))}
-      <section id="calendar">
-        <h2>Schedule</h2>
+      {show === "calendar" && (
+      <section aria-label="Calendar">
         <div className="day-tabs">
           {days.map((d, i) => (
             <button key={d.iso} className={i === day ? "primary" : ""} onClick={() => setDay(i)} type="button">
@@ -47,7 +43,8 @@ export function Schedule({ feed, reload, onMsg }: { feed: GoogleFeed; reload: ()
           ))}
         </div>
         {events.length === 0 && <p className="muted small">Nothing scheduled.</p>}
-        {events.map((e) => (
+        <Paged key={day} list={events} label="events">
+        {(e) => (
           <a key={e.id} className="event" href={e.link} target="_blank" rel="noreferrer">
             <b>{timeOf(e)}</b>
             <span>
@@ -55,29 +52,32 @@ export function Schedule({ feed, reload, onMsg }: { feed: GoogleFeed; reload: ()
               {e.location && <span className="muted small"> · {e.location}</span>}
             </span>
           </a>
-        ))}
+        )}
+        </Paged>
       </section>
-      <section id="email">
-        <h2>
-          Email <span className="muted small">{unread.length} unread this week</span>
-        </h2>
-        {mail.map((m) => (
+      )}
+      {show === "email" && (
+      <section aria-label="Email">
+        {mail.length === 0 && <p className="muted small">No unread email this week.</p>}
+        <Paged key={String(allMail)} list={mail} size={5} label="email">
+        {(m) => (
           <div key={m.id} className="event">
             <a href={m.link} target="_blank" rel="noreferrer" className="grow">
               <b>{m.from}</b> {m.subject}
-              <span className="muted small clip">{m.snippet}</span>
             </a>
             <button onClick={() => add(m)} disabled={added.has(m.id)} type="button" aria-label="Add as a follow-up">
               <Icon name={added.has(m.id) ? "check" : "plus"} size={16} />
             </button>
           </div>
-        ))}
-        {feed.emails.length > mail.length || allMail ? (
-          <button className="ghost" onClick={() => setAllMail(!allMail)} type="button">
-            {allMail ? "Show unread only" : `Show all ${feed.emails.length}`}
+        )}
+        </Paged>
+        {feed.emails.length > unread.length ? (
+          <button className="link" onClick={() => setAllMail(!allMail)} type="button">
+            {allMail ? "Unread only" : "Include read email"}
           </button>
         ) : null}
       </section>
+      )}
     </div>
   );
 }

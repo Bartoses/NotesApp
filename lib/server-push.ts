@@ -64,6 +64,7 @@ export async function brief(tz: string, withCards: boolean, now = new Date()): P
   const rows = await query<{ key: string; payload: string }>("select key, payload from sb.records where key like 'items:%' and not deleted");
   const items = rows.map((r) => JSON.parse(decrypt(r.payload, r.key)) as Item);
   const focus = focusList(items, day);
+  const shown = focus.slice(0, 3);
   const lines: string[] = [];
   if (googleConfigured) {
     const end = midnight.getTime() + 86400000;
@@ -80,8 +81,8 @@ export async function brief(tz: string, withCards: boolean, now = new Date()): P
     const extra = [top.due && dueLabel(top.due, day).toLowerCase(), asOf(top, now.getTime(), tz)].filter(Boolean).join(", ");
     lines.push(`Do next: ${top.title}${top.detail ? `, ${top.detail}` : ""}${extra ? ` (${extra})` : ""}`);
   }
-  for (const i of focus.slice(0, 3)) lines.push(`• ${i.text}${i.due && i.due < day ? " (overdue)" : ""}`);
-  const waiting = new Set(items.filter((i) => i.status === "open" && i.type === "follow_up" && i.person).map((i) => i.person));
+  for (const i of shown) lines.push(`• ${i.text}${i.due && i.due < day ? " (overdue)" : ""}`);
+  const waiting = new Set(items.filter((i) => i.status === "open" && i.type === "follow_up" && i.person && !shown.includes(i)).map((i) => i.person));
   if (waiting.size) lines.push(`Waiting on: ${[...waiting].slice(0, 4).join(", ")}`);
   return {
     title: `Good morning. ${headline(focus, day, cards)}`,

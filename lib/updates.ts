@@ -46,10 +46,13 @@ function patchFor(i: Item, u: Said): Partial<Item> | null {
       return { status: "done" };
     case "drop":
       return { status: "dismissed" };
+    case "highest_priority":
     case "high_priority":
-      return i.priority === "high" ? null : { priority: "high" };
     case "normal_priority":
-      return i.priority === "medium" ? null : { priority: "medium" };
+    case "low_priority": {
+      const priority = ({ highest_priority: "highest", high_priority: "high", normal_priority: "medium", low_priority: "low" } as const)[u.change];
+      return i.priority === priority ? null : { priority };
+    }
     case "put_off":
       return realDay(u.date) && u.date !== i.later ? putOff(i, u.date) : null;
     case "due":

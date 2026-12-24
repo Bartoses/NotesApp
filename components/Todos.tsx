@@ -1,0 +1,36 @@
+"use client";
+import { useState } from "react";
+import { byImportance, isTask } from "@/lib/focus";
+import { PRIORITIES, type Item, type Priority, type Project } from "@/lib/types";
+import { Paged } from "./Paged";
+import { ItemRow, PRIORITY_LABEL } from "./ui";
+
+/** Every open to-do, one priority at a time. */
+export function Todos({ items, projects, onToggle, onOpenItem }: { items: Item[]; projects: Project[]; onToggle: (i: Item) => void; onOpenItem: (i: Item) => void }) {
+  const open = items.filter((i) => i.status === "open" && isTask(i)).sort(byImportance);
+  const [picked, setPicked] = useState<Priority | null>(null);
+  const level = picked ?? PRIORITIES.find((p) => open.some((i) => i.priority === p)) ?? "high";
+  const list = open.filter((i) => i.priority === level);
+  return (
+    <div className="view">
+      <Levels value={level} onPick={setPicked} count={(p) => open.filter((i) => i.priority === p).length} />
+      {list.length === 0 && <p className="empty">Nothing here. Tap any to-do to change its priority.</p>}
+      <Paged key={level} list={list} size={7} label="to-dos">
+        {(i) => <ItemRow key={i.id} item={i} project={projects.find((p) => p.id === i.projectId)} hidePriority onToggle={() => onToggle(i)} onOpen={() => onOpenItem(i)} />}
+      </Paged>
+    </div>
+  );
+}
+
+export function Levels({ value, onPick, count }: { value: Priority; onPick: (p: Priority) => void; count?: (p: Priority) => number }) {
+  return (
+    <div className="seg levels" role="group" aria-label="Priority">
+      {PRIORITIES.map((p) => (
+        <button key={p} className={`prio-${p}`} aria-pressed={value === p} aria-label={PRIORITY_LABEL[p]} onClick={() => onPick(p)} type="button">
+          {PRIORITY_LABEL[p]}
+          {count && <span className="muted">{count(p)}</span>}
+        </button>
+      ))}
+    </div>
+  );
+}

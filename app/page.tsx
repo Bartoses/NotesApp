@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Ask } from "@/components/Ask";
 import { Composer, EMPTY_DRAFT, type Draft } from "@/components/Composer";
 import { ItemSheet } from "@/components/ItemSheet";
+import { Todos } from "@/components/Todos";
 import { useView, type Tab } from "@/components/useView";
 import { useBrain, useDictation, useOnline } from "@/components/hooks";
 import { Icon, Mark, type IconName } from "@/components/icons";
@@ -220,7 +221,7 @@ export default function Home() {
 
   const tabs: { id: Tab; label: string; icon: IconName; badge?: number }[] = [
     { id: "today", label: "Today", icon: "home" },
-    { id: "projects", label: "Browse", icon: "folder" },
+    { id: "todos", label: "Browse", icon: "folder" },
     { id: "review", label: "Review", icon: "inbox", badge: reviewCount },
     { id: "ask", label: "Ask", icon: "chat" },
   ];
@@ -228,8 +229,8 @@ export default function Home() {
     setSearching(false);
     nav({ tab: t, project: null, person: null, note: null, item: null, compose: false });
   };
-  const browsing = tab === "projects" || tab === "people" || tab === "notes";
-  const isOn = (t: Tab) => tab === t || (t === "projects" && browsing);
+  const browsing = tab === "todos" || tab === "projects" || tab === "people" || tab === "notes";
+  const isOn = (t: Tab) => tab === t || (t === "todos" && browsing);
   const tabButton = (t: (typeof tabs)[number]) => (
     <button key={t.id} className={isOn(t.id) ? "active" : ""} aria-current={isOn(t.id) ? "page" : undefined} onClick={() => go(t.id)} type="button">
       <Icon name={t.icon} />
@@ -279,9 +280,9 @@ export default function Home() {
 
       {browsing && !(tab === "projects" && brain.projects.some((p) => p.id === project)) && !(tab === "people" && person) && (
         <div className="subtabs" role="group" aria-label="Browse">
-          {(["projects", "people", "notes"] as const).map((t) => (
+          {(["todos", "projects", "people", "notes"] as const).map((t) => (
             <button key={t} aria-pressed={tab === t} onClick={() => go(t)} type="button">
-              {{ projects: "Projects", people: "People", notes: "Notes" }[t]}
+              {{ todos: "To-dos", projects: "Projects", people: "People", notes: "Notes" }[t]}
             </button>
           ))}
         </div>
@@ -305,12 +306,14 @@ export default function Home() {
               onOpenProject={goProject}
               onOpenPerson={goPerson}
               onAllNotes={() => go("notes")}
+              onAllTodos={() => go("todos")}
               onAllPeople={() => go("people")}
               updated={updated}
               onSeeUpdates={() => go("review")}
-          >
-            {feed && <Schedule feed={feed} reload={reload} onMsg={msg} />}
-          </Today>
+              schedule={(show) => feed && <Schedule key={show} show={show} feed={feed} reload={reload} onMsg={msg} />}
+          />
+        ) : tab === "todos" ? (
+          <Todos items={filtered.items} projects={brain.projects} onToggle={toggle} onOpenItem={openItem} />
         ) : tab === "notes" ? (
           <Notes key={String(searching)} focus={searching} onOpenItem={openItem} notes={filtered.notes} items={filtered.items} projects={brain.projects} onOpenNote={setOpenNote} onToggle={toggle} />
         ) : tab === "projects" ? (

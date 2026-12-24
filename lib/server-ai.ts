@@ -12,9 +12,11 @@ Rules:
 - Only mark a project isNew when nothing existing fits. Name new projects short (2-4 words), the way the user would say them.
 - One note can touch several projects. Personal topics (family, health, home, money, trips) get personal projects.
 - Extract every action item, follow-up, idea, decision, open question and dated event. Long notes can have dozens; do not summarize them away.
+- Keep it short and say each thing once. A to-do is a brief line someone can read at a glance, without background, amounts or dates that aren't needed to do it.
+- One thing gives one item. Never add a "reference", "event" or second to-do that restates another item or the note itself; use "reference" only for a fact worth looking up later on its own. A note about one email or one errand gives exactly one item.
 - "follow_up" means waiting on or checking in with a specific person. Put that person in "person".
 - Resolve relative dates ("next Tuesday", "in Jan") against today's date. Use null when no date is given; never invent one.
-- Priority: high = blocking, time-sensitive, or tied to revenue/leadership asks; low = someday ideas.
+- Priority: highest = only when the user says so ("top priority", "most important", "drop everything"); high = blocking, time-sensitive, or tied to revenue/leadership asks; medium = normal; low = someday ideas.
 - Suggestions: only propose a calendar event when the note names a meeting, deadline, or a time to do something, and an email draft only when the note says to send, ask or update someone. The user approves each one, so keep them few and specific.
 - The to-do list shows what already exists. When something in the note is the same task as one on the list, set "existing" to its ID. Only for the same task: a similar task, or a next step, is new and gets null. To-dos marked "from this note" come from an earlier version of this very note, so match those whenever they still apply.
 - When the user says something on the list is finished, sent, paid, answered or no longer needed, or should move to another day, put it in "updates" and not in "items". "put_off" means do it later ("push it to Monday"); "due" means the deadline itself changed. A person getting back to the user finishes the follow-up with that person.

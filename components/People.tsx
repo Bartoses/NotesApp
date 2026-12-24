@@ -1,6 +1,8 @@
 "use client";
 import type { Item, Project } from "@/lib/types";
 import { Icon } from "./icons";
+import { byImportance } from "@/lib/focus";
+import { Paged } from "./Paged";
 import { ItemRow } from "./ui";
 
 export function People({
@@ -23,7 +25,7 @@ export function People({
   for (const i of items) if (i.person) people.set(i.person, [...(people.get(i.person) ?? []), i]);
 
   if (selected) {
-    const list = (people.get(selected) ?? []).filter((i) => i.status === "open");
+    const list = (people.get(selected) ?? []).filter((i) => i.status === "open").sort(byImportance);
     return (
       <div className="view">
         <button className="link" onClick={() => onSelect(null)} type="button">
@@ -31,9 +33,9 @@ export function People({
         </button>
         <h1>{selected}</h1>
         {list.length === 0 && <p className="empty">Nothing open with {selected}.</p>}
-        {list.map((i) => (
-          <ItemRow key={i.id} item={i} project={i.projectId ? pmap.get(i.projectId) : undefined} onToggle={() => onToggle(i)} onOpen={() => onOpenItem(i)} />
-        ))}
+        <Paged list={list} label="to-dos">
+          {(i) => <ItemRow key={i.id} item={{ ...i, person: undefined }} project={i.projectId ? pmap.get(i.projectId) : undefined} onToggle={() => onToggle(i)} onOpen={() => onOpenItem(i)} />}
+        </Paged>
       </div>
     );
   }
@@ -41,7 +43,8 @@ export function People({
   return (
     <div className="view">
       {sorted.length === 0 && <p className="empty">People mentioned in your notes show up here with everything you owe them or are waiting on.</p>}
-      {sorted.map(([name, list]) => (
+      <Paged list={sorted} size={8} label="people">
+        {([name, list]) => (
         <button key={name} className="project-row" onClick={() => onSelect(name)} type="button">
           <span className="avatar">{name[0]?.toUpperCase()}</span>
           <div className="grow">
@@ -49,7 +52,8 @@ export function People({
           </div>
           <span className="count">{list.filter((i) => i.status === "open").length}</span>
         </button>
-      ))}
+        )}
+      </Paged>
     </div>
   );
 }

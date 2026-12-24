@@ -3,6 +3,9 @@ import { useState } from "react";
 import { db, uid } from "@/lib/db";
 import type { Area, Item, Note, Project } from "@/lib/types";
 import { Icon } from "./icons";
+import { byImportance, isTask } from "@/lib/focus";
+import { NoteRow } from "./Notes";
+import { Paged } from "./Paged";
 import { ItemRow } from "./ui";
 
 const COLORS = ["#2f7d64", "#3b7ea6", "#c08a2d", "#b4553a", "#7a6bb0", "#5f8f3e", "#b05c86", "#4d6f8f"];
@@ -55,19 +58,20 @@ export function Projects({
         list.length ? (
           <section key={label}>
             <h2>{label}</h2>
-            {list.map((p) => {
-              const open = items.filter((i) => i.projectId === p.id && i.status === "open");
+            <Paged list={list} label={`${label.toLowerCase()} projects`}>
+            {(p) => {
+              const open = items.filter((i) => i.projectId === p.id && i.status === "open" && isTask(i));
               return (
                 <button key={p.id} className="project-row" onClick={() => onSelect(p.id)} type="button">
                   <span className="dot" style={{ background: p.color }} />
                   <div className="grow">
                     <strong>{p.name}</strong> {p.isNew && <span className="tag new">New</span>}
-                    {p.description && <div className="muted small">{p.description}</div>}
                   </div>
                   <span className="count">{open.length}</span>
                 </button>
               );
-            })}
+            }}
+            </Paged>
           </section>
         ) : null,
       )}
@@ -116,12 +120,19 @@ function ProjectDetail({
   const [desc, setDesc] = useState(p.description ?? "");
   const [area, setArea] = useState<Area>(p.area);
   const [mergeInto, setMergeInto] = useState("");
-  const [showDone, setShowDone] = useState(false);
+  const [tab, setTab] = useState<"todo" | "ideas" | "notes" | "done">("todo");
 
   const mine = items.filter((i) => i.projectId === p.id);
   const open = mine.filter((i) => i.status === "open");
-  const order = ["action", "follow_up", "event", "question", "decision", "idea", "reference"] as const;
   const pnotes = notes.filter((n) => n.projects.includes(p.id));
+
+  const lists = {
+    todo: open.filter(isTask).sort(byImportance),
+    ideas: open.filter((i) => !isTask(i)).sort((a, b) => b.createdAt - a.createdAt),
+    done: mine.filter((i) => i.status === "done").sort((a, b) => b.createdAt - a.createdAt),
+  };
+  const tabs = ([["todo", "To-dos", lists.todo.length], ["ideas", "Ideas", lists.ideas.length], ["notes", "Notes", pnotes.length], ["done", "Done", lists.done.length]] as const).filter((t) => t[2]);
+  const shown = tabs.some((t) => t[0] === tab) ? tab : (tabs[0]?.[0] ?? "todo");
 
   async function save() {
     const d = await db();
@@ -212,36 +223,25 @@ function ProjectDetail({
           </button>
         </div>
       )}
-      {order.map((t) => {
-        const list = open.filter((i) => i.type === t);
-        if (!list.length) return null;
-        return (
-          <section key={t}>
-            <h3>
-              {{ action: "To do", follow_up: "Follow ups", event: "Events", question: "Open questions", decision: "Decisions", idea: "Ideas", reference: "Reference" }[t]}{" "}
-              <span className="muted">{list.length}</span>
-            </h3>
-            {list.map((i) => (
-              <ItemRow key={i.id} item={i} onToggle={() => onToggle(i)} onOpen={() => onOpenItem(i)} />
-            ))}
-          </section>
-        );
-      })}
-      {mine.some((i) => i.status === "done") && (
-        <button className="link" onClick={() => setShowDone(!showDone)} type="button">
-          {showDone ? "Hide" : "Show"} completed ({mine.filter((i) => i.status === "done").length})
-        </button>
-      )}
-      {showDone && mine.filter((i) => i.status === "done").map((i) => <ItemRow key={i.id} item={i} onToggle={() => onToggle(i)} onOpen={() => onOpenItem(i)} />)}
-      <section>
-        <h3>Notes</h3>
-        {pnotes.map((n) => (
-          <button key={n.id} className="note-row" onClick={() => onOpenNote(n.id)} type="button">
-            <strong>{n.title}</strong>
-            <span className="note-row-sub">{n.summary}</span>
+      <div className="chips">
+        {tabs.map(([id, label, n]) => (
+          <button key={id} className="pill" aria-pressed={shown === id} onClick={() => setTab(id)} type="button">
+            {label} <b>{n}</b>
           </button>
         ))}
-      </section>
+      </div>
+      {tabs.length === 0 && <p className="empty">Nothing here yet.</p>}
+      {shown === "notes" ? (
+        <div className="notes">
+          <Paged key="notes" list={pnotes} size={8} label="notes">
+            {(n) => <NoteRow key={n.id} note={n} onOpen={() => onOpenNote(n.id)} />}
+          </Paged>
+        </div>
+      ) : (
+        <Paged key={shown} list={lists[shown]} size={7} label="to-dos">
+          {(i) => <ItemRow key={i.id} item={i} onToggle={() => onToggle(i)} onOpen={() => onOpenItem(i)} />}
+        </Paged>
+      )}
     </div>
   );
 }

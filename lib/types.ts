@@ -7,7 +7,8 @@ export type ItemType =
   | "question"
   | "event"
   | "reference";
-export type Priority = "high" | "medium" | "low";
+export const PRIORITIES = ["highest", "high", "medium", "low"] as const;
+export type Priority = (typeof PRIORITIES)[number];
 export type ItemStatus = "open" | "done" | "dismissed";
 
 export interface Note {
@@ -57,7 +58,7 @@ export interface Project {
 
 export interface TodoUpdate {
   itemId: string;
-  change: "done" | "drop" | "put_off" | "due" | "high_priority" | "normal_priority" | "same";
+  change: "done" | "drop" | "put_off" | "due" | "highest_priority" | "high_priority" | "normal_priority" | "low_priority" | "same";
   date?: string | null;
   patch: Partial<Item>;
   before?: Partial<Item>; // what the patch replaced

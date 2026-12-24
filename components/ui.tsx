@@ -1,5 +1,6 @@
 "use client";
-import type { Item, Project } from "@/lib/types";
+import type { Item, Priority, Project } from "@/lib/types";
+import { isTask } from "@/lib/focus";
 import { Icon, type IconName } from "./icons";
 
 export const TYPE_LABEL: Record<Item["type"], string> = {
@@ -11,6 +12,8 @@ export const TYPE_LABEL: Record<Item["type"], string> = {
   event: "Event",
   reference: "Reference",
 };
+
+export const PRIORITY_LABEL: Record<Priority, string> = { highest: "Highest", high: "High", medium: "Medium", low: "Low" };
 
 const TYPE_ICON: Partial<Record<Item["type"], IconName>> = { idea: "bulb", decision: "check", reference: "bookmark" };
 
@@ -41,19 +44,24 @@ export function fmtDue(due?: string | null) {
 export function ItemRow({
   item,
   project,
+  hidePriority,
   onToggle,
   onOpen,
   onOpenProject,
 }: {
   item: Item;
-  project?: Project;
+  project?: Project; // leave out where the screen already says it
+  hidePriority?: boolean;
   onToggle: () => void;
   onOpen: () => void;
   onOpenProject?: () => void;
 }) {
   const due = fmtDue(item.due);
   const later = item.status === "open" ? fmtDue(item.later) : null;
-  const checkable = item.type === "action" || item.type === "follow_up" || item.type === "event" || item.type === "question";
+  const back = later && (later.cls.includes("soon") || later.cls === "due") ? `Back ${later.label === "Tomorrow" ? "tomorrow" : later.label}` : "";
+  const checkable = isTask(item);
+  const prio = !hidePriority && checkable && item.status === "open" && (item.priority === "highest" || item.priority === "high");
+  const person = item.person && !item.text.toLowerCase().includes(item.person.toLowerCase()) ? item.person : "";
   return (
     <div className={`item ${item.status !== "open" ? "done" : ""} prio-${item.priority}`}>
       {checkable ? (
@@ -61,7 +69,7 @@ export function ItemRow({
           {item.status === "done" && <Icon name="check" size={15} />}
         </button>
       ) : (
-        <span className="type-icon" title={TYPE_LABEL[item.type]}>
+        <span className="type-icon" role="img" aria-label={TYPE_LABEL[item.type]} title={TYPE_LABEL[item.type]}>
           <Icon name={TYPE_ICON[item.type] ?? "bookmark"} size={20} />
         </span>
       )}
@@ -69,14 +77,14 @@ export function ItemRow({
         <button className="item-text" onClick={onOpen} type="button">
           {item.text}
         </button>
-        <div className="item-meta">
-          {item.priority === "high" && <span className="tag high">High</span>}
-          {item.type !== "action" && <span>{TYPE_LABEL[item.type]}</span>}
-          {due && <span className={due.cls}>{due.label}</span>}
-          {later?.cls.includes("soon") || later?.cls === "due" ? <span>Back {later.label === "Tomorrow" ? "tomorrow" : later.label}</span> : null}
-          {item.person && <span className="person">@{item.person}</span>}
-          <ProjectChip p={project} onClick={onOpenProject} />
-        </div>
+        {(prio || back || due || person || project) && (
+          <div className="item-meta">
+            {prio && <span className={`tag ${item.priority}`}>{PRIORITY_LABEL[item.priority]}</span>}
+            {back ? <span>{back}</span> : due && <span className={due.cls}>{due.label}</span>}
+            {person && <span>@{person}</span>}
+            <ProjectChip p={project} onClick={onOpenProject} />
+          </div>
+        )}
       </div>
     </div>
   );

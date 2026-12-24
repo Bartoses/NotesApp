@@ -1,5 +1,5 @@
 "use client";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { todayISO } from "@/lib/brain";
 import type { Card } from "@/lib/cards";
 import { focusList, headline } from "@/lib/focus";
@@ -9,6 +9,9 @@ import { Cards } from "./Cards";
 import { Icon } from "./icons";
 import { NoteRow } from "./Notes";
 import { ItemRow } from "./ui";
+
+type Panel = "calendar" | "email" | "notes";
+let lastPanel: Panel | null = null; // still open when you come back to Today
 
 export function Today({
   items,
@@ -25,9 +28,10 @@ export function Today({
   onOpenPerson,
   onAllNotes,
   onAllPeople,
+  onAllTodos,
   updated,
   onSeeUpdates,
-  children,
+  schedule,
 }: {
   items: Item[];
   notes: Note[];
@@ -43,11 +47,18 @@ export function Today({
   onOpenPerson: (name: string) => void;
   onAllNotes: () => void;
   onAllPeople: () => void;
+  onAllTodos: () => void;
   updated: number; // to-dos changed by a note since you last looked
   onSeeUpdates: () => void;
-  children?: ReactNode; // calendar and email
+  schedule: (show: "calendar" | "email") => ReactNode;
 }) {
-  const [all, setAll] = useState(false);
+  const [panel, setPanel] = useState(lastPanel);
+  const panels = useRef<HTMLDivElement>(null);
+  const open = (p: Panel | null) => {
+    lastPanel = p;
+    setPanel(p);
+    if (p) requestAnimationFrame(() => panels.current?.scrollIntoView({ block: "start", behavior: "smooth" }));
+  };
   const pmap = new Map(projects.map((p) => [p.id, p]));
   const today = todayISO();
   const now = Date.now();
@@ -59,15 +70,16 @@ export function Today({
   for (const i of items) if (i.status === "open" && i.type === "follow_up" && i.person) people.set(i.person, (people.get(i.person) ?? 0) + 1);
   const waiting = [...people].sort((a, b) => b[1] - a[1]);
 
-  const lead = [
-    headline(focus, today, cards),
-    next && Date.parse(next.start) > now ? `You're free until ${timeOf(next)}.` : "",
-  ].join(" ");
+  const google = !!feed?.accounts.length;
+  const pills: [Panel, string, number][] = [
+    ...(google ? ([["calendar", "Calendar", 0], ["email", "Email", feed.emails.filter((m) => m.unread).length]] as [Panel, string, number][]) : []),
+    ...(notes.length ? ([["notes", "Recent notes", 0]] as [Panel, string, number][]) : []),
+  ];
 
   return (
     <div className="view">
       <h1>{hour < 5 ? "Still up" : hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening"}, Sean</h1>
-      <p className="lead">{lead}</p>
+      <p className="lead">{headline(focus, today, cards)}</p>
 
       {updated > 0 && (
         <button className="updated" onClick={onSeeUpdates} type="button">
@@ -102,20 +114,15 @@ export function Today({
         </a>
       )}
 
-      {!!feed?.accounts.length && (
-        <div className="chips">
-          {[["calendar", "Calendar", 0], ["email", "Email", feed.emails.filter((m) => m.unread).length] as const].map(([id, label, n]) => (
-            <button key={id} className="pill" onClick={() => document.getElementById(String(id))?.scrollIntoView({ block: "start", behavior: "smooth" })} type="button">
-              {label} {!!n && <b>{n}</b>}
-            </button>
-          ))}
-        </div>
-      )}
-
+      {feed?.errors.map((e) => (
+        <p key={e} className="small danger">
+          {e}
+        </p>
+      ))}
       {focus.length > 0 && (
         <section>
           <h2>Focus</h2>
-          {focus.slice(0, all ? 200 : 3).map((i) => (
+          {focus.slice(0, 3).map((i) => (
             <ItemRow
               key={i.id}
               item={i}
@@ -126,8 +133,8 @@ export function Today({
             />
           ))}
           {focus.length > 3 && (
-            <button className="link" onClick={() => setAll(!all)} type="button">
-              {all ? "Show top 3" : `Show all ${focus.length}`}
+            <button className="link" onClick={onAllTodos} type="button">
+              All {focus.length} to-dos
             </button>
           )}
         </section>
@@ -137,35 +144,43 @@ export function Today({
         <section>
           <h2>Waiting on</h2>
           <div className="chips">
-            {waiting.slice(0, 6).map(([name, n]) => (
+            {waiting.slice(0, 4).map(([name, n]) => (
               <button key={name} className="pill" onClick={() => onOpenPerson(name)} type="button">
-                {name} <b>{n}</b>
+                {name} {n > 1 && <b>{n}</b>}
               </button>
             ))}
-            <button className="pill quiet" onClick={onAllPeople} type="button">
-              Everyone
-            </button>
+            {waiting.length > 4 && (
+              <button className="pill quiet" onClick={onAllPeople} type="button">
+                Everyone
+              </button>
+            )}
           </div>
         </section>
       )}
 
-      {children}
-
-      {notes.length > 0 && (
-        <section>
-          <div className="row-between">
-            <h2>Recent notes</h2>
+      <section>
+      <div className="chips" ref={panels}>
+        {pills.map(([id, label, n]) => (
+          <button key={id} className="pill" aria-expanded={panel === id} onClick={() => open(panel === id ? null : id)} type="button">
+            {label} {!!n && <b>{n}</b>}
+          </button>
+        ))}
+      </div>
+      {panel === "notes" ? (
+        <div className="notes">
+          {notes.slice(0, 5).map((n) => (
+            <NoteRow key={n.id} note={n} projects={pmap} onOpen={() => onOpenNote(n.id)} />
+          ))}
+          {notes.length > 5 && (
             <button className="link" onClick={onAllNotes} type="button">
               All notes
             </button>
-          </div>
-          <div className="notes">
-            {notes.slice(0, 3).map((n) => (
-              <NoteRow key={n.id} note={n} projects={pmap} onOpen={() => onOpenNote(n.id)} />
-            ))}
-          </div>
-        </section>
+          )}
+        </div>
+      ) : (
+        panel && schedule(panel)
       )}
+      </section>
       {notes.length === 0 && <p className="empty">Tap the mic and say what&apos;s on your mind. SB sorts it into projects, to-dos and people to follow up with.</p>}
     </div>
   );
