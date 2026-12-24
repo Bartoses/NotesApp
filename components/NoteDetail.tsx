@@ -1,10 +1,11 @@
 "use client";
 import { useState } from "react";
 import { deleteNote, MAX_ATTEMPTS, requeue, updateNoteBody } from "@/lib/brain";
-import type { Item, Note, Project, Suggestion } from "@/lib/types";
+import type { Item, Note, Priority, Project, Suggestion } from "@/lib/types";
 import { waitingUpdates } from "@/lib/updates";
 import { Updates } from "./Updates";
 import { byImportance, isTask } from "@/lib/focus";
+import { Levels } from "./Todos";
 import { Paged } from "./Paged";
 import { Icon } from "./icons";
 import { ItemRow, ProjectChip } from "./ui";
@@ -18,6 +19,7 @@ export function NoteDetail({
   onToggle,
   onOpenItem,
   onOpenProject,
+  onPrioritize,
   reload,
   onMsg,
 }: {
@@ -29,6 +31,7 @@ export function NoteDetail({
   onToggle: (i: Item) => void;
   onOpenItem: (i: Item) => void;
   onOpenProject: (id: string) => void;
+  onPrioritize: (p: Priority) => void;
   reload: () => void;
   onMsg: (m: string) => void;
 }) {
@@ -40,6 +43,9 @@ export function NoteDetail({
   const updates = suggestions.filter((s) => s.noteId === note.id && s.kind === "todo_update" && (s.status === "approved" || waiting.has(s)));
   // A reference only repeats the note, which is right here.
   const mine = items.filter((i) => i.noteId === note.id && (i.type !== "reference" || isTask(i))).sort((a, b) => Number(a.status !== "open") - Number(b.status !== "open") || Number(!isTask(a)) - Number(!isTask(b)) || byImportance(a, b));
+  const tasks = mine.filter((i) => i.status === "open" && isTask(i));
+  const level = tasks.length ? (tasks.every((i) => i.priority === tasks[0].priority) ? tasks[0].priority : undefined) : note.status === "processed" ? undefined : note.pinned?.priority;
+  const finished = mine.length > 0 && mine.every((i) => i.status !== "open");
   const long = note.source !== "email" && note.body.length > 500;
 
   return (
@@ -74,6 +80,7 @@ export function NoteDetail({
             <ProjectChip key={id} p={pmap.get(id)} onClick={() => onOpenProject(id)} />
           ))}
         </div>
+        {!finished && note.status !== "processing" && <Levels value={level} onPick={(p) => p !== level && onPrioritize(p)} />}
         {note.status !== "processed" && (
           <div className="card banner">
             {note.status === "error"
@@ -102,7 +109,7 @@ export function NoteDetail({
         {mine.length > 0 && (
           <section>
             <Paged list={mine} label="to-dos">
-              {(i) => <ItemRow key={i.id} item={i} project={note.projects.length > 1 && i.projectId ? pmap.get(i.projectId) : undefined} onToggle={() => onToggle(i)} onOpen={() => onOpenItem(i)} />}
+              {(i) => <ItemRow key={i.id} item={i} hidePriority={!!level} project={note.projects.length > 1 && i.projectId ? pmap.get(i.projectId) : undefined} onToggle={() => onToggle(i)} onOpen={() => onOpenItem(i)} />}
             </Paged>
           </section>
         )}

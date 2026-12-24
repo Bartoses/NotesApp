@@ -8,8 +8,9 @@ import { feedContext, type GoogleFeed } from "./google";
 import type { Card, CardFeed } from "./cards";
 import { planNote } from "./plan";
 import { scrubSecrets } from "./secrets";
-import type { Area, Note } from "./types";
-import { apply, openList, revert } from "./updates";
+import { isTask } from "./focus";
+import type { Area, Item, Note, Priority } from "./types";
+import { apply, openList, revert, withPatch } from "./updates";
 
 export const todayISO = (d = new Date()) => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -51,6 +52,25 @@ export async function updateNoteBody(id: string, raw: string) {
   note.updatedAt = Date.now();
   await requeue(note);
   return removed;
+}
+
+/** Gives every open to-do in a note one priority. Returns what to put back to undo it. */
+export async function prioritizeNote(id: string, priority: Priority): Promise<Item[]> {
+  const tx = (await db()).transaction(["notes", "items"], "readwrite");
+  const note = await tx.objectStore("notes").get(id);
+  if (!note) return [];
+  const all = await tx.objectStore("items").index("byNote").getAll(id);
+  const open = all.filter((i) => i.status === "open" && (i.type !== "reference" || isTask(i)));
+  await tx.objectStore("notes").put({ ...note, pinned: { projects: [], ...note.pinned, priority } });
+  for (const i of open) await tx.objectStore("items").put(withPatch(i, { priority }));
+  if (!open.length && note.status === "processed") {
+    // Nothing was pulled out, so the note itself becomes the to-do.
+    const item: Item = { id: uid(), noteId: id, type: "action", text: note.title, projectId: note.projects[0], due: null, priority, wanted: true, edited: ["priority"], status: "open", sourceQuote: "", createdAt: Date.now() };
+    await tx.objectStore("items").put(item);
+    open.push({ ...item, status: "dismissed" });
+  }
+  await tx.done;
+  return open;
 }
 
 /** Queue a note to be organized (again) by this device. */

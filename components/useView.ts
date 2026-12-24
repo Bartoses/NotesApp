@@ -1,7 +1,8 @@
 "use client";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { Priority } from "@/lib/types";
 
-export type Tab = "todos" | "notes" | "today" | "projects" | "people" | "review" | "ask" | "snow" | "settings";
+export type Tab = "todos" | "notes" | "today" | "projects" | "people" | "review" | "ask" | "snow" | "sort" | "settings";
 export interface View {
   tab: Tab;
   project: string | null;
@@ -9,8 +10,9 @@ export interface View {
   note: string | null; // open on top of the tab
   item: string | null; // to-do actions, on top of everything else
   compose: boolean;
+  level: Priority | null; // the priority being sorted
 }
-const HOME: View = { tab: "today", project: null, person: null, note: null, item: null, compose: false };
+const HOME: View = { tab: "today", project: null, person: null, note: null, item: null, compose: false, level: null };
 const place = (v: View) => `${v.tab}|${v.project}|${v.person}`;
 
 /** Where you are in the app, kept in the browser's history so the phone's back swipe or button works. */

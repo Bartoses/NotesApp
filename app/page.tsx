@@ -13,16 +13,19 @@ import { People } from "@/components/People";
 import { Projects } from "@/components/Projects";
 import { Review } from "@/components/Review";
 import { Settings } from "@/components/Settings";
+import { Sort } from "@/components/Sort";
+import { useFreshVersion } from "@/components/useFreshVersion";
+import { PRIORITY_LABEL } from "@/components/ui";
 import { Snow } from "@/components/Snow";
 import { Today } from "@/components/Today";
 import { Schedule } from "@/components/Schedule";
-import { cachedCards, cachedWeather, drainQueue, passcode, refreshCards, refreshGoogle, refreshWeather } from "@/lib/brain";
+import { cachedCards, cachedWeather, drainQueue, passcode, prioritizeNote, refreshCards, refreshGoogle, refreshWeather } from "@/lib/brain";
 import type { Card } from "@/lib/cards";
 import type { GoogleFeed } from "@/lib/google";
 import { db, kvGet, kvSet } from "@/lib/db";
 import { syncNow } from "@/lib/sync";
 import { waitingUpdates, withPatch } from "@/lib/updates";
-import type { Area, Item } from "@/lib/types";
+import type { Area, Item, Priority } from "@/lib/types";
 import type { Weather } from "@/lib/weather";
 
 export default function Home() {
@@ -36,7 +39,7 @@ export default function Home() {
   const [searching, setSearching] = useState(false);
   const [area, setArea] = useState<"all" | Area>("all");
   const [toast, setToast] = useState<string | null>(null);
-  const [undo, setUndo] = useState<Item | null>(null);
+  const [undo, setUndo] = useState<Item[] | null>(null);
   const [needsCode, setNeedsCode] = useState(false);
   const { reload } = brain;
 
@@ -74,6 +77,7 @@ export default function Home() {
     toastTimer.current = setTimeout(() => {
       toastRef.current = null;
       setToast(null);
+      setUndo(null);
     }, m.includes("secret") ? 12000 : 6000);
   }, []);
 
@@ -191,12 +195,23 @@ export default function Home() {
     await (await db()).put("items", withPatch(i, patch));
     reload();
     msg(message);
-    setUndo(i);
+    setUndo([i]);
+  }
+  async function put(...list: Item[]) {
+    const tx = (await db()).transaction("items", "readwrite");
+    for (const i of list) await tx.store.put(i);
+    await tx.done;
+    await reload();
+  }
+  async function prioritize(id: string, p: Priority) {
+    const before = await prioritizeNote(id, p);
+    reload();
+    msg(`${PRIORITY_LABEL[p]} priority.`);
+    if (before.length) setUndo(before);
   }
   async function undoLast() {
     if (!undo) return;
-    await (await db()).put("items", undo);
-    reload();
+    await put(...undo);
     msg("Undone.");
   }
   const toggle = (i: Item) => change(i, { status: i.status === "open" ? "done" : "open" }, i.status === "open" ? "Done." : "Reopened.");
@@ -239,7 +254,9 @@ export default function Home() {
     nav({ tab: t, project: null, person: null, note: null, item: null, compose: false });
   };
   const browsing = tab === "todos" || tab === "projects" || tab === "people" || tab === "notes";
-  const isOn = (t: Tab) => tab === t || (t === "todos" && browsing) || (t === "today" && tab === "snow");
+  // Update by itself when it can't interrupt anything.
+  useFreshVersion(brain.loaded && !overlay && !composing && (tab === "today" || tab === "snow" || browsing) && !searching && !undo);
+  const isOn = (t: Tab) => tab === t || (t === "todos" && (browsing || tab === "sort")) || (t === "today" && tab === "snow");
   const tabButton = (t: (typeof tabs)[number]) => (
     <button key={t.id} className={isOn(t.id) ? "active" : ""} aria-current={isOn(t.id) ? "page" : undefined} onClick={() => go(t.id)} type="button">
       <Icon name={t.icon} />
@@ -324,7 +341,9 @@ export default function Home() {
               schedule={(show) => feed && <Schedule key={show} show={show} feed={feed} reload={reload} onMsg={msg} />}
           />
         ) : tab === "todos" ? (
-          <Todos items={filtered.items} projects={brain.projects} onToggle={toggle} onOpenItem={openItem} />
+          <Todos items={filtered.items} projects={brain.projects} onToggle={toggle} onOpenItem={openItem} onSort={(level) => nav({ tab: "sort", level })} />
+        ) : tab === "sort" && view.level ? (
+          <Sort level={view.level} items={filtered.items} projects={brain.projects} onPut={put} onOpenNote={setOpenNote} onBack={back} />
         ) : tab === "notes" ? (
           <Notes key={String(searching)} focus={searching} onOpenItem={openItem} notes={filtered.notes} items={filtered.items} projects={brain.projects} onOpenNote={setOpenNote} onToggle={toggle} />
         ) : tab === "projects" ? (
@@ -354,7 +373,7 @@ export default function Home() {
       </main>
 
       {note && (
-        <NoteDetail note={note} suggestions={brain.suggestions} items={brain.items} projects={brain.projects} onClose={back} onToggle={toggle} onOpenItem={openItem} onOpenProject={goProject} reload={reload} onMsg={msg} />
+        <NoteDetail note={note} suggestions={brain.suggestions} items={brain.items} projects={brain.projects} onClose={back} onToggle={toggle} onOpenItem={openItem} onOpenProject={goProject} onPrioritize={(p) => prioritize(note.id, p)} reload={reload} onMsg={msg} />
       )}
 
       {item && (

@@ -375,3 +375,16 @@ button.item-text { display: -webkit-box; }
 .snow th:first-child, .snow td:first-child { text-align: left; padding-left: 0; }
 .snow tr:last-child td { border-bottom: none; }
 .snow a.pill { color: var(--accent); text-decoration: none; display: inline-flex; align-items: center; }
+/* Sorting to-dos one at a time */
+.sort-bar { height: 6px; border-radius: 3px; background: var(--soft); overflow: hidden; margin: 8px 0; }
+.sort-bar i { display: block; height: 100%; background: var(--accent); transition: width .2s; }
+.sort-card { display: flex; flex-direction: column; justify-content: space-between; gap: 14px; min-height: 190px; background: var(--card); border-radius: var(--radius); padding: 18px; margin: 10px 0 14px; }
+.sort-card b { font-size: 21px; line-height: 1.3; font-weight: 600; overflow-wrap: anywhere; }
+.sort .levels button { min-height: 54px; font-weight: 600; }
+.sort-more { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.sort-more button { min-height: 50px; justify-content: center; }
+.view > button.big { margin-top: 16px; width: 100%; justify-content: center; min-height: 50px; }
+.sheet-inner > .levels { margin: 12px 0 4px; }
+.sort .levels { background: none; padding: 0; gap: 8px; }
+.sort .levels button { background: var(--card); border: 1px solid var(--line); border-radius: 10px; color: var(--text); }
+.sort .levels .prio-highest, .sort .levels .prio-high { color: var(--high); }
