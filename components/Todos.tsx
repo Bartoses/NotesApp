@@ -1,13 +1,13 @@
 "use client";
 import { useState } from "react";
-import { byImportance, isTask } from "@/lib/focus";
+import { byImportance, inSomeday, onList } from "@/lib/focus";
 import { PRIORITIES, type Item, type Priority, type Project } from "@/lib/types";
 import { Paged } from "./Paged";
 import { ItemRow, PRIORITY_LABEL } from "./ui";
 
 /** Every open to-do, one priority at a time. */
-export function Todos({ items, projects, onToggle, onOpenItem, onSort, onExport }: { items: Item[]; projects: Project[]; onToggle: (i: Item) => void; onOpenItem: (i: Item) => void; onSort: (p: Priority) => void; onExport: (p: Priority) => void }) {
-  const open = items.filter((i) => i.status === "open" && isTask(i)).sort(byImportance);
+export function Todos({ items, projects, onToggle, onOpenItem, onSort, onExport, onUpcoming, onSomeday }: { onUpcoming: () => void; onSomeday: () => void; items: Item[]; projects: Project[]; onToggle: (i: Item) => void; onOpenItem: (i: Item) => void; onSort: (p: Priority) => void; onExport: (p: Priority) => void }) {
+  const open = items.filter((i) => onList(i)).sort(byImportance);
   const [picked, setPicked] = useState<Priority | null>(null);
   const level = picked ?? PRIORITIES.find((p) => open.some((i) => i.priority === p)) ?? "high";
   const list = open.filter((i) => i.priority === level);
@@ -23,11 +23,19 @@ export function Todos({ items, projects, onToggle, onOpenItem, onSort, onExport 
           Sort these one by one
         </button>
       )}
-      {list.length > 0 && (
-        <button className="link" onClick={() => onExport(level)} type="button">
-          Copy for AI
+      <div className="chips">
+        <button className="pill place" onClick={onUpcoming} type="button">
+          Upcoming
         </button>
-      )}
+        <button className="pill place" onClick={onSomeday} type="button">
+          Someday <b>{items.filter(inSomeday).length || ""}</b>
+        </button>
+        {list.length > 0 && (
+          <button className="pill" onClick={() => onExport(level)} type="button">
+            Copy for AI
+          </button>
+        )}
+      </div>
     </div>
   );
 }

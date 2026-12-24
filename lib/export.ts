@@ -1,5 +1,5 @@
 // Turns part of the brain into short plain text for another assistant: copied by hand, or read by the work connection.
-import { byImportance, isTask } from "./focus";
+import { byImportance, onList } from "./focus";
 import { PRIORITIES, type Area, type Item, type Note, type Priority, type Project } from "./types";
 
 export interface Pick {
@@ -29,7 +29,7 @@ export function exportText({ notes, items, projects }: Brain, pick: Pick, now = 
   const itemIn = (i: Item) => (pick.area === "all" ? true : i.projectId && pmap.has(i.projectId) ? pmap.get(i.projectId)!.area === pick.area : noteIn(nmap.get(i.noteId)));
 
   const todos = items
-    .filter((i) => i.status === "open" && isTask(i) && itemIn(i) && i.createdAt >= since && (!pick.project || i.projectId === pick.project))
+    .filter((i) => onList(i) && itemIn(i) && i.createdAt >= since && (!pick.project || i.projectId === pick.project))
     .filter((i) => !pick.level || PRIORITIES.indexOf(i.priority) <= PRIORITIES.indexOf(pick.level))
     .sort(byImportance);
   // Emails were written by other people, so their text never goes to an assistant that can act. Heads up may draw on personal things.

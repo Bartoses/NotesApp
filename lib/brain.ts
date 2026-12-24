@@ -215,7 +215,7 @@ export async function brainContext(): Promise<string> {
   lines.push("\n## Open items");
   for (const i of open)
     lines.push(
-      `- (${i.type}, ${i.priority}${i.due ? `, due ${i.due}` : ""}${i.later && i.later > todayISO() ? `, put off until ${i.later}` : ""}) ${i.text}${i.person ? ` [person: ${i.person}]` : ""}${
+      `- (${i.type}, ${i.priority}${i.due ? `, due ${i.due}` : ""}${i.later && i.later > todayISO() ? `, put off until ${i.later}` : ""}${i.someday ? ", someday" : ""}) ${i.text}${i.person ? ` [person: ${i.person}]` : ""}${
         i.projectId ? ` [project: ${pname.get(i.projectId)}]` : ""
       }`,
     );

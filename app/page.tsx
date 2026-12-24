@@ -23,6 +23,7 @@ import { Sort } from "@/components/Sort";
 import { useFreshVersion } from "@/components/useFreshVersion";
 import { PRIORITY_LABEL } from "@/components/ui";
 import { Snow } from "@/components/Snow";
+import { Someday, Upcoming } from "@/components/Later";
 import { Today } from "@/components/Today";
 import { Schedule } from "@/components/Schedule";
 import { todayISO, cachedCards, cachedWeather, drainQueue, passcode, prioritizeNote, refreshCards, refreshGoogle, refreshHeads, refreshWeather } from "@/lib/brain";
@@ -301,10 +302,11 @@ export default function Home() {
     nav({ tab: t, project: null, person: null, note: null, item: null, compose: false });
   };
   const search = () => (setArea("all"), go("notes"), setSearching(true));
+  const ahead7 = tab === "upcoming" || tab === "someday";
   const browsing = tab === "todos" || tab === "projects" || tab === "people" || tab === "notes";
   // Update by itself when it can't interrupt anything.
-  useFreshVersion(brain.loaded && !overlay && !composing && (tab === "today" || tab === "snow" || browsing) && !searching && !undo && !undoHead);
-  const isOn = (t: Tab) => tab === t || (t === "todos" && (browsing || tab === "sort" || tab === "export")) || (t === "today" && tab === "snow");
+  useFreshVersion(brain.loaded && !overlay && !composing && (tab === "today" || tab === "snow" || browsing || ahead7) && !searching && !undo && !undoHead);
+  const isOn = (t: Tab) => tab === t || (t === "todos" && (browsing || ahead7 || tab === "sort" || tab === "export")) || (t === "today" && tab === "snow");
   const tabButton = (t: (typeof tabs)[number]) => (
     <button key={t.id} className={isOn(t.id) ? "active" : ""} aria-current={isOn(t.id) ? "page" : undefined} onClick={() => (t.id === "todos" && !browsing && setArea("all"), go(t.id))} type="button">
       <Icon name={t.icon} />
@@ -316,7 +318,8 @@ export default function Home() {
   // The menu's projects: the busiest ones, and only this half of life while Today shows one.
   const busy = new Map<string, number>();
   for (const i of brain.items) if (i.status === "open" && i.projectId) busy.set(i.projectId, (busy.get(i.projectId) ?? 0) + 1);
-  const menuProjects = brain.projects.filter((p) => (show === "all" || p.area === show) && (busy.has(p.id) || p.id === project)).sort((a, b) => (busy.get(b.id) ?? 0) - (busy.get(a.id) ?? 0)).slice(0, 8);
+  const menuProjects = brain.projects.filter((p) => (show === "all" || p.area === show) && (busy.has(p.id) || p.id === project)).sort((a, b) => (busy.get(b.id) ?? 0) - (busy.get(a.id) ?? 0));
+  const few = (["work", "personal"] as const).flatMap((a) => menuProjects.filter((p) => p.area === a).filter((p, n) => n < 5 || p.id === project));
   const menu = (drawer: boolean) => (
     <Menu
       drawer={drawer}
@@ -324,11 +327,12 @@ export default function Home() {
       onFlip={drawer ? back : flipMenu}
       tab={tab}
       project={project}
-      projects={menuProjects}
+      projects={few}
+      items={brain.items}
       review={reviewCount}
       online={online}
       draft={Boolean(draft.text.trim())}
-      onGo={(t) => ((t === "todos" || t === "projects" || t === "people" || t === "notes") && setArea("all"), go(t))}
+      onGo={(t) => ((t === "todos" || t === "upcoming" || t === "someday" || t === "projects" || t === "people" || t === "notes") && setArea("all"), go(t))}
       onProject={(id) => (setSearching(false), nav({ tab: "projects", project: id, person: null, note: null, item: null, compose: false }))}
       onSearch={search}
       onWrite={() => nav({ compose: true })}
@@ -362,7 +366,7 @@ export default function Home() {
         </div>
       </header>}
 
-      {(tab === "today" || browsing) && (
+      {(tab === "today" || browsing || ahead7) && (
         <div className="seg area" role="group" aria-label="Show">
           {(["all", "personal", "work"] as const).map((a) => (
             <button key={a} aria-pressed={(tab === "today" ? show : area) === a} onClick={() => (tab === "today" ? setShow(a) : setArea(a))} type="button">
@@ -418,6 +422,7 @@ export default function Home() {
               onAllNotes={() => (setArea(show), go("notes"))}
               onAllTodos={() => (setArea(show), go("todos"))}
               onAllPeople={() => (setArea(show), go("people"))}
+              onUpcoming={() => (setArea(show), go("upcoming"))}
               updated={updated}
               onSeeUpdates={() => go("review")}
               heads={
@@ -434,10 +439,14 @@ export default function Home() {
                 />
               }
               onAbout={brain.about.some(known) || needsCode || !brain.notes.length ? null : () => nav({ tab: "about" })}
-              schedule={(show) => feed && <Schedule key={show} show={show} feed={feed} reload={reload} onMsg={msg} />}
+              email={feed && <Schedule feed={feed} reload={reload} onMsg={msg} />}
           />
         ) : tab === "todos" ? (
-          <Todos items={filtered.items} projects={brain.projects} onToggle={toggle} onOpenItem={openItem} onSort={(level) => nav({ tab: "sort", level })} onExport={(level) => nav({ tab: "export", level, project: null })} />
+          <Todos onUpcoming={() => go("upcoming")} onSomeday={() => go("someday")} items={filtered.items} projects={brain.projects} onToggle={toggle} onOpenItem={openItem} onSort={(level) => nav({ tab: "sort", level })} onExport={(level) => nav({ tab: "export", level, project: null })} />
+        ) : tab === "upcoming" ? (
+          <Upcoming items={filtered.items} projects={brain.projects} feed={feed} onToggle={toggle} onOpenItem={openItem} />
+        ) : tab === "someday" ? (
+          <Someday items={filtered.items} projects={brain.projects} onToggle={toggle} onOpenItem={openItem} />
         ) : tab === "export" ? (
           <Export brain={brain} project={project} level={view.level} onBack={back} onConnect={() => nav({ tab: "settings", project: "cursor" })} onMsg={msg} />
         ) : tab === "sort" && view.level ? (

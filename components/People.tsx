@@ -5,6 +5,8 @@ import { byImportance } from "@/lib/focus";
 import { Paged } from "./Paged";
 import { ItemRow } from "./ui";
 
+const open = (i: Item) => i.status === "open" && !i.someday;
+
 export function People({
   items,
   projects,
@@ -25,7 +27,7 @@ export function People({
   for (const i of items) if (i.person) people.set(i.person, [...(people.get(i.person) ?? []), i]);
 
   if (selected) {
-    const list = (people.get(selected) ?? []).filter((i) => i.status === "open").sort(byImportance);
+    const list = (people.get(selected) ?? []).filter(open).sort(byImportance);
     return (
       <div className="view">
         <button className="link" onClick={() => onSelect(null)} type="button">
@@ -39,7 +41,7 @@ export function People({
       </div>
     );
   }
-  const sorted = [...people.entries()].sort((a, b) => b[1].filter((i) => i.status === "open").length - a[1].filter((i) => i.status === "open").length);
+  const sorted = [...people.entries()].sort((a, b) => b[1].filter(open).length - a[1].filter(open).length);
   return (
     <div className="view">
       {sorted.length === 0 && <p className="empty">People mentioned in your notes show up here with everything you owe them or are waiting on.</p>}
@@ -50,7 +52,7 @@ export function People({
           <div className="grow">
             <strong>{name}</strong>
           </div>
-          <span className="count">{list.filter((i) => i.status === "open").length}</span>
+          <span className="count">{list.filter(open).length}</span>
         </button>
         )}
       </Paged>

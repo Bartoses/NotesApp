@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Priority } from "@/lib/types";
 
-export type Tab = "todos" | "notes" | "today" | "projects" | "people" | "review" | "ask" | "snow" | "sort" | "export" | "about" | "settings";
+export type Tab = "todos" | "upcoming" | "someday" | "notes" | "today" | "projects" | "people" | "review" | "ask" | "snow" | "sort" | "export" | "about" | "settings";
 export interface View {
   tab: Tab;
   project: string | null;

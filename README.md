@@ -27,7 +27,9 @@ suggests calendar events and emails that you approve.
   (Settings creates it). The note is stored first, then organized on the server.
 - **My pages**: one-line cards from other pages, read by the server from a mailbox (`HOME_CARDS_URL`, `HOME_CARDS_ANON_KEY`).
   Cards are validated in `lib/cards.ts`, cached per device, and never synced, backed up or sent to the AI.
-- **Side menu**: every place and the busiest projects; beside the page on a laptop (folds to icons), a drawer on a phone (`components/Menu.tsx`)
+- **Today**: the day's calendar in a small box, one thing to do now, then a short checklist; on weekdays family and home things are listed under *This evening*
+- **Upcoming / Someday**: the days ahead (events and dated to-dos), and to-dos set aside plus ideas (`components/Later.tsx`)
+- **Side menu**: every place, and the busiest projects under Work and Personal with a circle for how much is done; beside the page on a laptop (folds to icons), a drawer on a phone (`components/Menu.tsx`)
 - **About me**: ten short questions, answered by typing or talking, plus facts SB notices and the owner approves; stored encrypted and never part of Copy for AI or the Cursor connection
 - **Heads up**: once a day the server looks across notes, to-dos, calendar, email previews, snow and About me, and points out at most three things (`/api/heads`, `lib/server-heads.ts`); page cards are never sent to the AI
 - **Morning brief**: web push at 7am local time (hourly Vercel cron, needs `CRON_SECRET`).
@@ -52,6 +54,14 @@ Then redeploy, open the app, go to Settings → enter the passcode → "Save & t
 npm install
 ANTHROPIC_API_KEY=... APP_PASSCODE=... npm run dev
 ```
+
+## Tests
+```
+npm run build && npm test          # everything
+tests/run.sh sync home             # only these suites
+```
+They drive a real browser against a local copy of SB, with stand-ins for the AI, Google, push, weather and page cards.
+They need Playwright with Chromium, and PostgreSQL installed. Everything in them is made up; keep it that way, this repository may be public.
 
 ## Roadmap
 1. Create calendar events and email drafts directly, on approval

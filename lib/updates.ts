@@ -3,7 +3,7 @@ import type { ProcessedNote, OpenItem } from "./schema";
 import type { Item, Note, Project, Suggestion, TodoUpdate } from "./types";
 
 type Said = ProcessedNote["updates"][number];
-const HAND = ["due", "later", "priority"] as const;
+const HAND = ["due", "later", "priority", "someday"] as const;
 const OWN_WORDS = new Set<Note["source"]>(["typed", "dictated", "siri"]);
 /** More changes than this from one note looks like a misunderstanding, so all of them wait in Review. */
 const MAX_AT_ONCE = 8;
@@ -13,8 +13,12 @@ const realDay = (d: string | null | undefined): d is string => !!d && /^\d{4}-\d
 /** Hides a to-do from Focus until a day. A later deadline stays; an earlier one moves along. */
 export const putOff = (i: Item, day: string): Partial<Item> => ({ later: day, due: i.due && i.due < day ? day : (i.due ?? null) });
 
+/** A date or a priority brings a to-do back from Someday. */
+const wake = (i: Item, patch: Partial<Item>): Partial<Item> => (i.someday && !("someday" in patch) && ("due" in patch || "later" in patch || "priority" in patch) ? { ...patch, someday: null } : patch);
+
 /** Applies a change and remembers which parts were chosen by the user, so re-organizing the note keeps them. */
-export function withPatch(i: Item, patch: Partial<Item>): Item {
+export function withPatch(i: Item, change: Partial<Item>): Item {
+  const patch = wake(i, change);
   const edited = [...new Set([...(i.edited ?? []), ...HAND.filter((k) => k in patch)])];
   return { ...i, ...patch, ...(edited.length ? { edited } : {}) };
 }
@@ -51,7 +55,7 @@ function patchFor(i: Item, u: Said): Partial<Item> | null {
     case "normal_priority":
     case "low_priority": {
       const priority = ({ highest_priority: "highest", high_priority: "high", normal_priority: "medium", low_priority: "low" } as const)[u.change];
-      return i.priority === priority ? null : { priority };
+      return i.priority === priority && !i.someday ? null : { priority };
     }
     case "put_off":
       return realDay(u.date) && u.date !== i.later ? putOff(i, u.date) : null;
@@ -64,7 +68,7 @@ const before = (i: Item, patch: Partial<Item>) => Object.fromEntries(Object.keys
 
 /** Puts a change on a to-do and records it, so it can be undone from any device. */
 export function apply(i: Item, s: Suggestion): { item: Item; suggestion: Suggestion } {
-  const u = s.update!;
+  const u = { ...s.update!, patch: wake(i, s.update!.patch) };
   return { item: withPatch(i, u.patch), suggestion: { ...s, status: "approved", update: { ...u, before: before(i, u.patch) } } };
 }
 

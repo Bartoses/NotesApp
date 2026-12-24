@@ -3,15 +3,15 @@ import { useRef, useState, type ReactNode } from "react";
 import { todayISO } from "@/lib/brain";
 import type { Card } from "@/lib/cards";
 import { focusList, headline } from "@/lib/focus";
-import { onDay, timeOf, type GoogleFeed } from "@/lib/google";
+import { onDay, type GoogleFeed } from "@/lib/google";
 import type { Item, Note, Project } from "@/lib/types";
 import { weatherLine, type Weather } from "@/lib/weather";
 import { Cards } from "./Cards";
 import { Icon } from "./icons";
 import { NoteRow } from "./Notes";
-import { fmtDue, ItemRow, PRIORITY_LABEL, ProjectChip } from "./ui";
+import { EventRow, fmtDue, ItemRow, PRIORITY_LABEL, ProjectChip } from "./ui";
 
-type Panel = "calendar" | "email" | "notes";
+type Panel = "email" | "notes";
 let lastPanel: Panel | null = null; // still open when you come back to Today
 
 export function Today({
@@ -34,9 +34,10 @@ export function Today({
   onAllNotes,
   onAllPeople,
   onAllTodos,
+  onUpcoming,
   updated,
   onSeeUpdates,
-  schedule,
+  email,
   heads,
   onAbout,
 }: {
@@ -59,9 +60,10 @@ export function Today({
   onAllNotes: () => void;
   onAllPeople: () => void;
   onAllTodos: () => void;
+  onUpcoming: () => void;
   updated: number; // to-dos changed by a note since you last looked
   onSeeUpdates: () => void;
-  schedule: (show: "calendar" | "email") => ReactNode;
+  email: ReactNode;
   heads: ReactNode;
   onAbout: (() => void) | null; // until SB knows something about the user
 }) {
@@ -78,17 +80,33 @@ export function Today({
 
   const snow = weather && now - weather.at < 18 * 3600000 ? weatherLine(weather) : null;
   const focus = focusList(items, today);
-  const later = (feed?.events.filter((e) => !e.allDay && onDay(e, today) && Date.parse(e.end) > now) ?? []).slice(0, wide ? 4 : 1);
-  const next = later[0];
-  const shown = wide ? 6 : 3; // to-dos on this screen, with the first one
-  const waiting = new Set(items.filter((i) => i.status === "open" && i.type === "follow_up" && i.person).map((i) => i.person)).size;
-  const [first] = focus;
+  const events = (feed?.events.filter((e) => onDay(e, today) && (e.allDay || Date.parse(e.end) > now)) ?? []).sort((a, b) => Number(b.allDay) - Number(a.allDay) || Date.parse(a.start) - Date.parse(b.start));
+  const calendar = events.length > (wide ? 5 : 3) ? events.slice(0, wide ? 4 : 2) : events;
+  const shown = wide ? 8 : 4; // to-dos on this screen, with the first one
+  const waiting = new Set(items.filter((i) => i.status === "open" && !i.someday && i.type === "follow_up" && i.person).map((i) => i.person)).size;
+  // On weekdays, family and home come after work: their own list, second until 5 and first from then on.
+  const clock = new Date();
+  const weekday = clock.getDay() > 0 && clock.getDay() < 6;
+  const nmap = new Map(notes.map((n) => [n.id, n]));
+  const evening = (i: Item) => weekday && ((i.projectId && pmap.get(i.projectId)?.area) || nmap.get(i.noteId)?.area) === "personal";
+  const lists = [
+    { title: "Next up", items: focus.filter((i) => !evening(i)) },
+    { title: "This evening", items: focus.filter(evening) },
+  ];
+  if (clock.getHours() >= 17) lists.reverse();
+  const first = lists.find((l) => l.items.length)?.items[0];
+  for (const l of lists) l.items = l.items.filter((i) => i !== first);
+  const room = shown - 1;
+  const second = Math.max(Math.min(2, lists[1].items.length), room - lists[0].items.length);
+  lists[0].items = lists[0].items.slice(0, room - second);
+  lists[1].items = lists[1].items.slice(0, second);
+  const sections = lists.filter((l) => l.items.length);
   const firstDue = first && fmtDue(first.due);
   const pressing = first && (first.priority === "highest" || first.priority === "high" || (!!first.due && first.due <= today));
 
   const google = !!feed?.accounts.length;
   const pills: [Panel, string, number][] = [
-    ...(google ? ([["calendar", "Calendar", 0], ["email", "Email", feed.emails.filter((m) => m.unread).length]] as [Panel, string, number][]) : []),
+    ...(google ? ([["email", "Email", feed.emails.filter((m) => m.unread).length]] as [Panel, string, number][]) : []),
     ...(notes.length ? ([["notes", "Recent notes", 0]] as [Panel, string, number][]) : []),
   ];
 
@@ -127,27 +145,21 @@ export function Today({
       )}
     </>
   );
-  const events = (
-    <>
-      {later.map((e) => (
-        <a key={e.id} className="next-event" href={e.link} target="_blank" rel="noreferrer">
-          <i />
-          <span className="grow">
-            <span className="muted small">
-              {e === next ? (Date.parse(e.start) <= now ? "Now, " : "Next, ") : ""}
-              {timeOf(e)}
-            </span>
-            <b>{e.title}</b>
-          </span>
-          <Icon name="next" size={18} />
-        </a>
+  const day = google && (
+    <section className="day-box" aria-label="Calendar">
+      {calendar.map((e) => (
+        <EventRow key={e.id} e={e} now={!e.allDay && Date.parse(e.start) <= now} />
       ))}
-      {feed?.errors.map((e) => (
+      <button className="link" onClick={onUpcoming} type="button">
+        {events.length > calendar.length ? `${events.length - calendar.length} more today, and the days ahead` : events.length ? "The days ahead" : "Nothing else in your calendar today. See the days ahead"}
+        <Icon name="next" size={16} />
+      </button>
+      {feed.errors.map((e) => (
         <p key={e} className="small danger">
           {e}
         </p>
       ))}
-    </>
+    </section>
   );
   const noticed = (
     <>
@@ -162,19 +174,19 @@ export function Today({
   );
   const nextUp = (
     <>
-      {focus.length > 1 && (
-        <section className="next-up">
+      {sections.map((l, n) => (
+        <section key={l.title} className="next-up">
           <div className="row-between">
-            <h2>Next up</h2>
-            {focus.length > shown && (
+            <h2>{l.title}</h2>
+            {n === 0 && focus.length > shown && (
               <button className="link" onClick={onAllTodos} type="button">
                 All {focus.length} to-dos
               </button>
             )}
           </div>
-          {focus.slice(1, shown).map(row)}
+          {l.items.map(row)}
         </section>
-      )}
+      ))}
     </>
   );
   const more = (
@@ -215,7 +227,7 @@ export function Today({
           )}
         </div>
       ) : (
-        panel && schedule(panel)
+        panel && email
       )}
       </section>
     </>
@@ -256,20 +268,20 @@ export function Today({
       {wide ? (
         <div className="home-cols">
           <div>
+            {day}
             {doNow}
-            {noticed}
             {nextUp}
           </div>
           <div className="home-aside">
-            {events}
+            {noticed}
             {pages}
             {more}
           </div>
         </div>
       ) : (
         <>
+          {day}
           {doNow}
-          {events}
           {noticed}
           {pagesFirst && pages}
           {nextUp}

@@ -139,8 +139,6 @@ main { padding: 0 16px; }
 .badge { position: absolute; top: 4px; left: calc(50% + 8px); background: var(--high); color: #fff; border-radius: 99px; font-size: 10px; padding: 0 5px; min-width: 16px; }
 
 .schedule { padding-bottom: 0; }
-.day-tabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; }
-.day-tabs button { white-space: nowrap; font-size: 13px; padding: 6px 10px; }
 .event { display: flex; gap: 10px; align-items: center; padding: 9px 2px; border-bottom: 1px solid var(--line); color: inherit; text-decoration: none; }
 .event > b { min-width: 74px; font-size: 13px; }
 .event a { color: inherit; text-decoration: none; }
@@ -227,8 +225,6 @@ input[type="search"] { font-size: 17px; padding: 13px 15px; border-radius: 14px;
 .toast { border-radius: 16px; font-size: 15px; }
 .event { padding: 12px 0; }
 .event button { min-width: 40px; min-height: 40px; justify-content: center; padding: 0; }
-.day-tabs button { border: none; background: var(--soft); border-radius: 99px; padding: 8px 14px; }
-.day-tabs .primary { background: var(--accent); }
 
 .composer { position: fixed; inset: 0; z-index: 15; background: var(--bg); display: flex; flex-direction: column; width: min(760px, 100%); margin: 0 auto; }
 .composer .top { position: static; padding-left: 8px; padding-right: 16px; }
@@ -348,7 +344,7 @@ button.item-text { display: -webkit-box; }
 .suggestion .details { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 .chips { scroll-margin-top: 84px; }
 .view > .chips { gap: 6px; }
-.view > .chips .pill { padding: 8px 12px; gap: 5px; }
+.view > .chips .pill { padding: 8px 10px; gap: 5px; font-size: 14.5px; }
 .composer .levels { margin: 4px 16px 6px; flex: none; }
 /* iPhones draw an empty date as a blank box */
 .due-box { position: relative; }
@@ -445,13 +441,16 @@ button.head-line { width: 100%; align-items: center; background: none; border-wi
 .side-item svg { flex: none; }
 .side-item.on { background: var(--soft); color: var(--accent); font-weight: 650; }
 .side-badge { margin-left: auto; min-width: 20px; padding: 1px 6px; border-radius: 99px; background: var(--high); color: var(--bg); font-size: 12px; font-weight: 700; text-align: center; }
-.side-group { display: flex; align-items: center; }
-.side-fold { flex: none; width: 40px; min-height: 40px; justify-content: center; padding: 0; background: none; border: none; color: var(--muted); }
-.side-fold svg { transition: transform .15s; }
+.side { overflow: hidden; }
+.side-list:not(.side-foot) { flex: 1; min-height: 0; overflow-y: auto; }
+.side-list > * { flex: none; }
+.side-list hr { width: 100%; margin: 8px 0; border: none; border-top: 1px solid var(--line); }
+.side-group { margin-top: 12px; }
+.side-fold { width: 100%; justify-content: space-between; min-height: 36px; padding: 4px 10px; background: none; border: none; color: var(--text); font-size: 14.5px; font-weight: 650; }
+.side-fold svg { color: var(--muted); transition: transform .15s; }
 .side-fold[aria-expanded="true"] svg { transform: rotate(90deg); }
-.side-projects { margin: 0 0 6px 21px; padding-left: 8px; border-left: 1px solid var(--line); }
-.side-projects .side-item { min-height: 38px; padding: 6px 10px; font-size: 14.5px; }
-.side-projects .dot { flex: none; }
+.side-projects .side-item, .side-all { min-height: 36px; padding: 5px 10px; font-size: 15px; gap: 10px; }
+.side-all { margin-top: 6px; }
 .side-foot { margin-top: auto; padding-top: 14px; }
 .side-sheet { justify-content: flex-start; }
 .side.drawer { width: min(300px, 84vw); height: 100dvh; padding-top: calc(14px + env(safe-area-inset-top)); padding-bottom: calc(20px + env(safe-area-inset-bottom)); }
@@ -487,3 +486,25 @@ button.head-line { width: 100%; align-items: center; background: none; border-wi
 @media (min-width: 1120px) { .home-cols { grid-template-columns: minmax(0, 1.45fr) minmax(300px, 1fr); } }
 .home-aside .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .side-new button { padding-inline: 11px; gap: 5px; }
+/* Progress circles, the day's calendar and the days ahead */
+.ring { flex: none; }
+h1 .ring { margin-right: 6px; vertical-align: -2px; }
+.day-box { margin-top: 12px; padding: 6px 16px 2px; border-radius: var(--radius); background: var(--soft); }
+.day-box .link { min-height: 40px; font-size: 14.5px; gap: 2px; text-align: left; }
+.day-box .link svg { margin: 0; flex: none; }
+.cal { display: flex; align-items: center; gap: 12px; min-height: 40px; color: inherit; text-decoration: none; }
+.cal span { flex: none; width: 66px; font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.cal b { font-size: 16px; font-weight: 550; min-width: 0; }
+.cal.now span { color: var(--accent); font-weight: 700; }
+.day { margin-top: 20px; }
+.day h2 { display: flex; align-items: baseline; gap: 9px; margin: 0 0 4px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+.day h2 b { font-size: 24px; letter-spacing: -.02em; }
+.day .cal { min-height: 44px; }
+.wide .pill.place { display: none; } /* the side menu has these */
+@media (min-width: 900px) { .side:not(.drawer) .side-item { min-height: 38px; padding-block: 6px; } .side:not(.drawer) .side-projects .side-item, .side:not(.drawer) .side-all { min-height: 34px; } }
+.home-aside > .heads:first-child > h2, .home-aside > .pages:first-child .row-between { margin-top: 0; }
+.actions-row { gap: 8px; }
+.actions-row button { min-width: 0; font-size: 15px; padding: 8px 4px; }
+.sort-more { grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.sort-more button { padding: 8px 2px; font-size: 15px; }
+.day-box + .do-now { margin-top: 14px; }

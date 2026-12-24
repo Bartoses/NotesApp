@@ -3,7 +3,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import { aboutContext, headsFor, KINDS, type About, type Head, type HeadKind } from "./about";
-import { focusList, isTask } from "./focus";
+import { focusList, onList } from "./focus";
 import type { GoogleEvent } from "./google";
 import { load } from "./server-capture";
 import { encrypt, keys } from "./server-crypto";
@@ -104,7 +104,7 @@ export async function lookAhead(tz: string, again = false, now = new Date()): Pr
     });
     const activity = projects.map((p) => {
       const last = Math.max(p.createdAt, ...notes.filter((n) => n.projects.includes(p.id)).map((n) => n.updatedAt), ...items.filter((i) => i.projectId === p.id).map((i) => i.createdAt));
-      return `- ${p.name} [${p.area}]: last note or to-do ${ago(last, now.getTime())}, ${items.filter((i) => i.projectId === p.id && i.status === "open" && isTask(i)).length} open`;
+      return `- ${p.name} [${p.area}]: last note or to-do ${ago(last, now.getTime())}, ${items.filter((i) => i.projectId === p.id && onList(i)).length} open`;
     });
     const recent = notes
       .filter((n) => n.createdAt > now.getTime() - 10 * 86400000)

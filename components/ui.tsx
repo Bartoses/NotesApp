@@ -1,6 +1,7 @@
 "use client";
 import type { Item, Priority, Project } from "@/lib/types";
 import { isTask } from "@/lib/focus";
+import { timeOf, type GoogleEvent } from "@/lib/google";
 import { Icon, type IconName } from "./icons";
 
 export const TYPE_LABEL: Record<Item["type"], string> = {
@@ -16,6 +17,28 @@ export const TYPE_LABEL: Record<Item["type"], string> = {
 export const PRIORITY_LABEL: Record<Priority, string> = { highest: "Highest", high: "High", medium: "Medium", low: "Low" };
 
 const TYPE_ICON: Partial<Record<Item["type"], IconName>> = { idea: "bulb", decision: "check", reference: "bookmark" };
+
+/** One thing in the calendar; tapping opens it there. */
+export function EventRow({ e, now }: { e: GoogleEvent; now?: boolean }) {
+  return (
+    <a className={now ? "cal now" : "cal"} href={e.link} target="_blank" rel="noreferrer">
+      <span>{now ? "Now" : timeOf(e)}</span>
+      <b className="clip">{e.title}</b>
+    </a>
+  );
+}
+
+/** How far along a project is: a circle that fills as its to-dos get done. */
+export function Progress({ p, items, size = 18 }: { p: Project; items: Item[]; size?: number }) {
+  const mine = items.filter((i) => i.projectId === p.id && isTask(i) && i.status !== "dismissed" && !(i.status === "open" && i.someday));
+  const done = mine.length ? Math.round((mine.filter((i) => i.status === "done").length / mine.length) * 100) : 0;
+  return (
+    <svg className="ring" width={size} height={size} viewBox="0 0 18 18" role="img" aria-label={`${done}% done`} style={{ color: p.color }}>
+      <circle cx="9" cy="9" r="7.6" fill="none" stroke="currentColor" strokeWidth="1.8" />
+      <circle cx="9" cy="9" r="2.6" fill="none" stroke="currentColor" strokeWidth="5.2" pathLength={100} strokeDasharray={`${done} 100`} transform="rotate(-90 9 9)" />
+    </svg>
+  );
+}
 
 export function ProjectChip({ p, onClick }: { p?: Project; onClick?: () => void }) {
   if (!p) return null;
@@ -57,7 +80,7 @@ export function ItemRow({
   onOpenProject?: () => void;
 }) {
   const due = fmtDue(item.due);
-  const later = item.status === "open" ? fmtDue(item.later) : null;
+  const later = item.status === "open" && !item.someday ? fmtDue(item.later) : null;
   const back = later && (later.cls.includes("soon") || later.cls === "due") ? `Back ${later.label === "Tomorrow" ? "tomorrow" : later.label}` : "";
   const checkable = isTask(item);
   const prio = !hidePriority && checkable && item.status === "open" && (item.priority === "highest" || item.priority === "high");

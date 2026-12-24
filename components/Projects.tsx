@@ -3,10 +3,10 @@ import { useState } from "react";
 import { db, uid } from "@/lib/db";
 import type { Area, Item, Note, Project } from "@/lib/types";
 import { Icon } from "./icons";
-import { byImportance, isTask } from "@/lib/focus";
+import { byImportance, onList } from "@/lib/focus";
 import { NoteRow } from "./Notes";
 import { Paged } from "./Paged";
-import { ItemRow } from "./ui";
+import { ItemRow, Progress } from "./ui";
 
 const COLORS = ["#2f7d64", "#3b7ea6", "#c08a2d", "#b4553a", "#7a6bb0", "#5f8f3e", "#b05c86", "#4d6f8f"];
 
@@ -62,10 +62,10 @@ export function Projects({
             <h2>{label}</h2>
             <Paged list={list} label={`${label.toLowerCase()} projects`}>
             {(p) => {
-              const open = items.filter((i) => i.projectId === p.id && i.status === "open" && isTask(i));
+              const open = items.filter((i) => i.projectId === p.id && onList(i));
               return (
                 <button key={p.id} className="project-row" onClick={() => onSelect(p.id)} type="button">
-                  <span className="dot" style={{ background: p.color }} />
+                  <Progress p={p} items={items} />
                   <div className="grow">
                     <strong>{p.name}</strong> {p.isNew && <span className="tag new">New</span>}
                   </div>
@@ -131,11 +131,11 @@ function ProjectDetail({
   const pnotes = notes.filter((n) => n.projects.includes(p.id));
 
   const lists = {
-    todo: open.filter(isTask).sort(byImportance),
-    ideas: open.filter((i) => !isTask(i)).sort((a, b) => b.createdAt - a.createdAt),
+    todo: open.filter(onList).sort(byImportance),
+    ideas: open.filter((i) => !onList(i)).sort((a, b) => b.createdAt - a.createdAt),
     done: mine.filter((i) => i.status === "done").sort((a, b) => b.createdAt - a.createdAt),
   };
-  const tabs = ([["todo", "To-dos", lists.todo.length], ["ideas", "Ideas", lists.ideas.length], ["notes", "Notes", pnotes.length], ["done", "Done", lists.done.length]] as const).filter((t) => t[2]);
+  const tabs = ([["todo", "To-dos", lists.todo.length], ["ideas", "Someday", lists.ideas.length], ["notes", "Notes", pnotes.length], ["done", "Done", lists.done.length]] as const).filter((t) => t[2]);
   const shown = tabs.some((t) => t[0] === tab) ? tab : (tabs[0]?.[0] ?? "todo");
 
   async function save() {
@@ -178,7 +178,7 @@ function ProjectDetail({
       </button>
       <div className="row-between">
         <h1>
-          <i className="dot" style={{ background: p.color }} /> {p.name}
+          <Progress p={p} items={items} size={22} /> {p.name}
         </h1>
         <button onClick={() => setEditing(!editing)} type="button">
           Edit

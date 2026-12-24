@@ -98,7 +98,7 @@ export async function brief(tz: string, may: Shows, now = new Date()): Promise<{
     lines.push(`Do next: ${top.title}${top.detail ? `, ${top.detail}` : ""}${extra ? ` (${extra})` : ""}`);
   }
   for (const i of shown) lines.push(`• ${i.text}${i.due && i.due < day ? " (overdue)" : ""}`);
-  const waiting = new Set(items.filter((i) => i.status === "open" && i.type === "follow_up" && i.person && !shown.includes(i)).map((i) => i.person));
+  const waiting = new Set(items.filter((i) => i.status === "open" && !i.someday && i.type === "follow_up" && i.person && !shown.includes(i)).map((i) => i.person));
   if (waiting.size) lines.push(`Waiting on: ${[...waiting].slice(0, 4).join(", ")}`);
   return {
     title: `Good morning. ${headline(focus, day, cards)}`,

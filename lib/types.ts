@@ -41,8 +41,9 @@ export interface Item {
   person?: string;
   due?: string | null; // YYYY-MM-DD
   later?: string | null; // put off: hidden from Focus until this day
+  someday?: true | null; // kept, but off every to-do list until the user brings it back
   priority: Priority;
-  edited?: ("due" | "later" | "priority")[]; // set by the user, so organizing the note again keeps them
+  edited?: ("due" | "later" | "priority" | "someday")[]; // set by the user, so organizing the note again keeps them
   wanted?: true; // an idea or fact from a note the user gave a priority, so it belongs with the to-dos
   status: ItemStatus;
   sourceQuote?: string;

@@ -1,18 +1,21 @@
 "use client";
-import type { Project } from "@/lib/types";
+import type { Area, Item, Project } from "@/lib/types";
 import { Icon, Mark, type IconName } from "./icons";
 import { useOpen } from "./useMenu";
 import type { Tab } from "./useView";
+import { Progress } from "./ui";
 
-const PLACES: [Tab, string, IconName][] = [
-  ["today", "Today", "home"],
+const PLACES: ([Tab, string, IconName] | null)[] = [
+  ["today", "Today", "star"],
+  ["upcoming", "Upcoming", "calendar"],
   ["todos", "To-dos", "check"],
-  ["projects", "Projects", "folder"],
-  ["people", "People", "people"],
-  ["notes", "Notes", "note"],
-  ["snow", "Snow", "snow"],
+  ["someday", "Someday", "box"],
+  null,
   ["review", "Review", "inbox"],
   ["ask", "Ask", "chat"],
+  ["notes", "Notes", "note"],
+  ["people", "People", "people"],
+  ["snow", "Snow", "snow"],
 ];
 
 /** Every place in SB. Beside the page on a wide screen, where it folds down to icons; over it on a phone. */
@@ -23,6 +26,7 @@ export function Menu({
   tab,
   project,
   projects,
+  items,
   review,
   online,
   draft,
@@ -38,6 +42,7 @@ export function Menu({
   tab: Tab;
   project: string | null;
   projects: Project[];
+  items: Item[];
   review: number;
   online: boolean;
   draft: boolean;
@@ -47,10 +52,9 @@ export function Menu({
   onWrite: () => void;
   onTalk: () => void;
 }) {
-  const [listed, flipListed] = useOpen("sb-menu-projects");
   const inProject = tab === "projects" && projects.some((p) => p.id === project);
   const place = (id: Tab, label: string, icon: IconName, onClick = () => onGo(id)) => {
-    const here = tab === id && label !== "Search" && !(id === "projects" && inProject && open && listed);
+    const here = tab === id && label !== "Search";
     return (
       <button className={here ? "side-item on" : "side-item"} aria-current={here ? "page" : undefined} aria-label={id === "review" && review ? `${label}, ${review} waiting` : label} title={open ? undefined : label} onClick={onClick} type="button">
         <Icon name={icon} size={21} />
@@ -85,31 +89,18 @@ export function Menu({
       )}
 
       <div className="side-list">
-        {PLACES.map(([id, label, icon]) =>
-          id === "projects" ? (
-            <div key={id}>
-              <div className="side-group">
-                {place(id, label, icon)}
-                {open && projects.length > 0 && (
-                  <button className="side-fold" onClick={flipListed} aria-expanded={listed} aria-label={listed ? "Hide projects" : "Show projects"} type="button">
-                    <Icon name="next" size={16} />
-                  </button>
-                )}
-              </div>
-              {open && listed && (
-                <div className="side-projects">
-                  {projects.map((p) => (
-                    <button key={p.id} className={inProject && p.id === project ? "side-item on" : "side-item"} aria-current={inProject && p.id === project ? "page" : undefined} onClick={() => onProject(p.id)} type="button">
-                      <span className="dot" style={{ background: p.color }} />
-                      <span className="clip">{p.name}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          ) : (
-            <div key={id}>{place(id, label, icon)}</div>
-          ),
+        {PLACES.map((x, n) => (x ? <div key={x[0]}>{place(...x)}</div> : <hr key={n} />))}
+        {open ? (
+          <>
+            {(["work", "personal"] as const).map((a) => (
+              <Group key={a} area={a} projects={projects.filter((p) => p.area === a)} items={items} current={inProject ? project : null} onProject={onProject} />
+            ))}
+            <button className={tab === "projects" && !inProject ? "side-item side-all on" : "side-item side-all"} aria-current={tab === "projects" && !inProject ? "page" : undefined} onClick={() => onGo("projects")} type="button">
+              All projects
+            </button>
+          </>
+        ) : (
+          place("projects", "Projects", "folder")
         )}
       </div>
 
@@ -123,5 +114,30 @@ export function Menu({
         )}
       </div>
     </nav>
+  );
+}
+
+/** One half of life in the menu, with its busiest projects. Folds away. */
+function Group({ area, projects, items, current, onProject }: { area: Area; projects: Project[]; items: Item[]; current: string | null; onProject: (id: string) => void }) {
+  const [listed, flip] = useOpen(`sb-menu-${area}`);
+  const name = area === "work" ? "Work" : "Personal";
+  if (!projects.length) return null;
+  return (
+    <div className="side-group">
+      <button className="side-fold" onClick={flip} aria-expanded={listed} aria-label={`${listed ? "Hide" : "Show"} ${name} projects`} type="button">
+        <span>{name}</span>
+        <Icon name="next" size={15} />
+      </button>
+      {listed && (
+        <div className="side-projects">
+          {projects.map((p) => (
+            <button key={p.id} className={p.id === current ? "side-item on" : "side-item"} aria-current={p.id === current ? "page" : undefined} onClick={() => onProject(p.id)} type="button">
+              <Progress p={p} items={items} />
+              <span className="clip">{p.name}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }

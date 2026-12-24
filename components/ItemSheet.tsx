@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { todayISO } from "@/lib/brain";
+import { isTask } from "@/lib/focus";
 import type { Item, Project } from "@/lib/types";
 import { putOff } from "@/lib/updates";
 import { Icon } from "./icons";
@@ -52,15 +53,25 @@ export function ItemSheet({
         </button>
         {open && (
           <>
-            <Levels value={item.priority} onPick={(p) => (p === item.priority ? onClose() : onChange({ priority: p }, `${PRIORITY_LABEL[p]} priority.`))} />
+            <Levels value={item.priority} onPick={(p) => (p === item.priority && !item.someday ? onClose() : onChange({ priority: p }, `${PRIORITY_LABEL[p]} priority.`))} />
+            {item.someday && (
+              <button className="big" onClick={() => onChange({ someday: null }, "Back on your list.")} type="button">
+                Back to my to-dos
+              </button>
+            )}
             <div className="actions-row" role="group" aria-label="Put off until">
-              <span className="muted small">Put off until</span>
+              <span className="muted small">Put off</span>
               <button onClick={() => later(1, "tomorrow")} type="button">
                 Tomorrow
               </button>
               <button onClick={() => later(toMonday, "on Monday")} type="button">
                 Monday
               </button>
+              {!item.someday && isTask(item) && (
+                <button onClick={() => onChange({ someday: true, due: null, later: null }, "Kept for someday.")} type="button">
+                  Someday
+                </button>
+              )}
             </div>
             <label className="action">
               <Icon name="calendar" size={20} /> <span className="grow">Due date</span>

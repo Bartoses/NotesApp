@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { byImportance, isTask } from "@/lib/focus";
+import { byImportance, onList } from "@/lib/focus";
 import { PRIORITIES, type Item, type Priority, type Project } from "@/lib/types";
 import { withPatch } from "@/lib/updates";
 import { Icon } from "./icons";
@@ -10,7 +10,7 @@ import { fmtDue, PRIORITY_LABEL } from "./ui";
 /** Goes through one priority's to-dos, one at a time. */
 export function Sort({ level, items, projects, onPut, onOpenNote, onBack }: { level: Priority; items: Item[]; projects: Project[]; onPut: (i: Item) => Promise<void>; onOpenNote: (id: string) => void; onBack: () => void }) {
   // The list is fixed at the start, so a to-do doesn't come round again after it changes.
-  const [queue] = useState(() => items.filter((i) => i.status === "open" && isTask(i) && i.priority === level).sort(byImportance).map((i) => i.id));
+  const [queue] = useState(() => items.filter((i) => onList(i) && i.priority === level).sort(byImportance).map((i) => i.id));
   const [at, setAt] = useState(0);
   const [past, setPast] = useState<{ at: number; before: Item | null; did: string }[]>([]);
   const [busy, setBusy] = useState(false);
@@ -38,7 +38,7 @@ export function Sort({ level, items, projects, onPut, onOpenNote, onBack }: { le
   const due = item && fmtDue(item.due);
   const project = item && projects.find((p) => p.id === item.projectId);
   const count = (did: string) => past.filter((p) => p.did === did).length;
-  const done = [...PRIORITIES.map((p) => PRIORITY_LABEL[p]), "Done", "Dropped", "Skipped"].filter(count).map((d) => `${count(d)} ${d.toLowerCase()}`);
+  const done = [...PRIORITIES.map((p) => PRIORITY_LABEL[p]), "Someday", "Done", "Dropped", "Skipped"].filter(count).map((d) => `${count(d)} ${d.toLowerCase()}`);
 
   return (
     <div className="view sort">
@@ -79,6 +79,9 @@ export function Sort({ level, items, projects, onPut, onOpenNote, onBack }: { le
           <div className="sort-more">
             <button onClick={() => go({ status: "done" }, "Done")} type="button">
               Done
+            </button>
+            <button onClick={() => go({ someday: true, due: null, later: null }, "Someday")} type="button">
+              Someday
             </button>
             <button className="danger" onClick={() => go({ status: "dismissed" }, "Dropped")} type="button">
               Drop
