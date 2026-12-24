@@ -13,6 +13,7 @@ import { People } from "@/components/People";
 import { Projects } from "@/components/Projects";
 import { Review } from "@/components/Review";
 import { Settings } from "@/components/Settings";
+import { Export } from "@/components/Export";
 import { Sort } from "@/components/Sort";
 import { useFreshVersion } from "@/components/useFreshVersion";
 import { PRIORITY_LABEL } from "@/components/ui";
@@ -256,7 +257,7 @@ export default function Home() {
   const browsing = tab === "todos" || tab === "projects" || tab === "people" || tab === "notes";
   // Update by itself when it can't interrupt anything.
   useFreshVersion(brain.loaded && !overlay && !composing && (tab === "today" || tab === "snow" || browsing) && !searching && !undo);
-  const isOn = (t: Tab) => tab === t || (t === "todos" && (browsing || tab === "sort")) || (t === "today" && tab === "snow");
+  const isOn = (t: Tab) => tab === t || (t === "todos" && (browsing || tab === "sort" || tab === "export")) || (t === "today" && tab === "snow");
   const tabButton = (t: (typeof tabs)[number]) => (
     <button key={t.id} className={isOn(t.id) ? "active" : ""} aria-current={isOn(t.id) ? "page" : undefined} onClick={() => go(t.id)} type="button">
       <Icon name={t.icon} />
@@ -341,13 +342,15 @@ export default function Home() {
               schedule={(show) => feed && <Schedule key={show} show={show} feed={feed} reload={reload} onMsg={msg} />}
           />
         ) : tab === "todos" ? (
-          <Todos items={filtered.items} projects={brain.projects} onToggle={toggle} onOpenItem={openItem} onSort={(level) => nav({ tab: "sort", level })} />
+          <Todos items={filtered.items} projects={brain.projects} onToggle={toggle} onOpenItem={openItem} onSort={(level) => nav({ tab: "sort", level })} onExport={(level) => nav({ tab: "export", level, project: null })} />
+        ) : tab === "export" ? (
+          <Export brain={brain} project={project} level={view.level} onBack={back} onConnect={() => nav({ tab: "settings", project: "cursor" })} onMsg={msg} />
         ) : tab === "sort" && view.level ? (
           <Sort level={view.level} items={filtered.items} projects={brain.projects} onPut={put} onOpenNote={setOpenNote} onBack={back} />
         ) : tab === "notes" ? (
-          <Notes key={String(searching)} focus={searching} onOpenItem={openItem} notes={filtered.notes} items={filtered.items} projects={brain.projects} onOpenNote={setOpenNote} onToggle={toggle} />
+          <Notes key={String(searching)} focus={searching} onOpenItem={openItem} notes={filtered.notes} items={filtered.items} projects={brain.projects} onOpenNote={setOpenNote} onToggle={toggle} onExport={() => nav({ tab: "export", level: null, project: null })} />
         ) : tab === "projects" ? (
-          <Projects projects={filtered.projects} items={brain.items} notes={brain.notes} selected={project} onSelect={(id) => (id ? nav({ project: id }) : back())} onOpenItem={openItem} onToggle={toggle} onOpenNote={setOpenNote} reload={reload} />
+          <Projects projects={filtered.projects} items={brain.items} notes={brain.notes} selected={project} onSelect={(id) => (id ? nav({ project: id }) : back())} onOpenItem={openItem} onToggle={toggle} onOpenNote={setOpenNote} onExport={() => nav({ tab: "export", level: null })} reload={reload} />
         ) : tab === "people" ? (
           <People items={filtered.items} projects={brain.projects} selected={person} onSelect={(p) => (p ? nav({ person: p }) : back())} onToggle={toggle} onOpenItem={openItem} />
         ) : tab === "review" ? (
@@ -358,6 +361,7 @@ export default function Home() {
           <Ask online={online} />
         ) : (
           <Settings
+            toCursor={project === "cursor"}
             reload={() => {
               reload();
               passcode().then((c) => setNeedsCode(!c));

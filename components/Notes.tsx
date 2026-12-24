@@ -27,7 +27,7 @@ export function NoteRow({ note, projects, onOpen }: { note: Note; projects?: Map
 }
 
 /** Every note, with search across notes and to-dos. Works offline. */
-export function Notes({ notes, items, projects, focus, onOpenNote, onToggle, onOpenItem }: { notes: Note[]; items: Item[]; projects: Project[]; onOpenNote: (id: string) => void; onToggle: (i: Item) => void; onOpenItem: (i: Item) => void; focus?: boolean }) {
+export function Notes({ notes, items, projects, focus, onOpenNote, onToggle, onOpenItem, onExport }: { notes: Note[]; items: Item[]; projects: Project[]; onOpenNote: (id: string) => void; onToggle: (i: Item) => void; onOpenItem: (i: Item) => void; onExport: () => void; focus?: boolean }) {
   const [q, setQ] = useState("");
   const pmap = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
   const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
@@ -57,6 +57,11 @@ export function Notes({ notes, items, projects, focus, onOpenNote, onToggle, onO
         </Paged>
       </div>
       {found.length + tasks.length === 0 && <p className="empty">{terms.length ? `Nothing matches "${q}".` : "No notes yet. Tap the mic to add one."}</p>}
+      {notes.length > 0 && !terms.length && (
+        <button className="link" onClick={onExport} type="button">
+          Copy for AI
+        </button>
+      )}
     </div>
   );
 }

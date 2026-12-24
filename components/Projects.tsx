@@ -19,6 +19,7 @@ export function Projects({
   onToggle,
   onOpenItem,
   onOpenNote,
+  onExport,
   reload,
 }: {
   projects: Project[];
@@ -29,6 +30,7 @@ export function Projects({
   onToggle: (i: Item) => void;
   onOpenItem: (i: Item) => void;
   onOpenNote: (id: string) => void;
+  onExport: () => void;
   reload: () => void;
 }) {
   const [adding, setAdding] = useState(false);
@@ -45,7 +47,7 @@ export function Projects({
   }
 
   const proj = selected ? projects.find((p) => p.id === selected) : null;
-  if (proj) return <ProjectDetail p={proj} projects={projects} items={items} notes={notes} onBack={() => onSelect(null)} onToggle={onToggle} onOpenItem={onOpenItem} onOpenNote={onOpenNote} reload={reload} />;
+  if (proj) return <ProjectDetail p={proj} projects={projects} items={items} notes={notes} onBack={() => onSelect(null)} onToggle={onToggle} onOpenItem={onOpenItem} onOpenNote={onOpenNote} onExport={onExport} reload={reload} />;
 
   const groups: [string, Project[]][] = [
     ["Personal", projects.filter((p) => p.area === "personal")],
@@ -103,6 +105,7 @@ function ProjectDetail({
   onToggle,
   onOpenItem,
   onOpenNote,
+  onExport,
   reload,
 }: {
   p: Project;
@@ -113,6 +116,7 @@ function ProjectDetail({
   onToggle: (i: Item) => void;
   onOpenItem: (i: Item) => void;
   onOpenNote: (id: string) => void;
+  onExport: () => void;
   reload: () => void;
 }) {
   const [editing, setEditing] = useState(false);
@@ -241,6 +245,11 @@ function ProjectDetail({
         <Paged key={shown} list={lists[shown]} size={7} label="to-dos">
           {(i) => <ItemRow key={i.id} item={i} onToggle={() => onToggle(i)} onOpen={() => onOpenItem(i)} />}
         </Paged>
+      )}
+      {tabs.length > 0 && (
+        <button className="link" onClick={onExport} type="button">
+          Copy for AI
+        </button>
       )}
     </div>
   );

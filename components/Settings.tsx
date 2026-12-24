@@ -4,13 +4,14 @@ import { applyTheme, currentTheme, type Theme } from "@/lib/theme";
 import { SiriSettings } from "./SiriSettings";
 import { BriefSettings } from "./BriefSettings";
 import { PagesSettings } from "./PagesSettings";
+import { WorkSettings } from "./WorkSettings";
 import { GoogleSettings } from "./GoogleSettings";
 import { createNote } from "@/lib/brain";
 import { exportAll, importAll, kvGet, kvSet } from "@/lib/db";
 import { resetSync } from "@/lib/sync";
 import { readFiles, splitPaste, type ImportedNote } from "@/lib/importers";
 
-export function Settings({ reload, onMsg, syncError, onGoogle }: { reload: () => void; onMsg: (m: string) => void; syncError: string | null; onGoogle: () => void }) {
+export function Settings({ reload, onMsg, syncError, onGoogle, toCursor }: { toCursor: boolean; reload: () => void; onMsg: (m: string) => void; syncError: string | null; onGoogle: () => void }) {
   const [code, setCode] = useState("");
   const [status, setStatus] = useState<string>("");
   const [theme, setTheme] = useState<Theme>("light");
@@ -117,6 +118,8 @@ export function Settings({ reload, onMsg, syncError, onGoogle }: { reload: () =>
       <GoogleSettings key={ready} onChange={onGoogle} />
 
       <PagesSettings key={`pages${ready}`} onMsg={onMsg} />
+
+      <WorkSettings key={`work${ready}`} onMsg={onMsg} show={toCursor} />
 
       <section className="card form">
         <h3>Import from Apple Notes</h3>

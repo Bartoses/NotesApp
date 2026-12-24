@@ -6,7 +6,7 @@ import { Paged } from "./Paged";
 import { ItemRow, PRIORITY_LABEL } from "./ui";
 
 /** Every open to-do, one priority at a time. */
-export function Todos({ items, projects, onToggle, onOpenItem, onSort }: { items: Item[]; projects: Project[]; onToggle: (i: Item) => void; onOpenItem: (i: Item) => void; onSort: (p: Priority) => void }) {
+export function Todos({ items, projects, onToggle, onOpenItem, onSort, onExport }: { items: Item[]; projects: Project[]; onToggle: (i: Item) => void; onOpenItem: (i: Item) => void; onSort: (p: Priority) => void; onExport: (p: Priority) => void }) {
   const open = items.filter((i) => i.status === "open" && isTask(i)).sort(byImportance);
   const [picked, setPicked] = useState<Priority | null>(null);
   const level = picked ?? PRIORITIES.find((p) => open.some((i) => i.priority === p)) ?? "high";
@@ -21,6 +21,11 @@ export function Todos({ items, projects, onToggle, onOpenItem, onSort }: { items
       {list.length > 2 && (
         <button className="big" onClick={() => onSort(level)} type="button">
           Sort these one by one
+        </button>
+      )}
+      {list.length > 0 && (
+        <button className="link" onClick={() => onExport(level)} type="button">
+          Copy for AI
         </button>
       )}
     </div>

@@ -388,3 +388,11 @@ button.item-text { display: -webkit-box; }
 .sort .levels { background: none; padding: 0; gap: 8px; }
 .sort .levels button { background: var(--card); border: 1px solid var(--line); border-radius: 10px; color: var(--text); }
 .sort .levels .prio-highest, .sort .levels .prio-high { color: var(--high); }
+/* Copy for AI */
+.export .seg, .export select { width: 100%; margin: 0 0 8px; }
+.export .seg button { padding-inline: 4px; font-size: 14.5px; }
+.export-text { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.export-text input { width: 20px; height: 20px; accent-color: var(--accent); }
+.export-preview { max-height: 32dvh; overflow: auto; margin: 4px 0 0; padding: 14px; border-radius: var(--radius); background: var(--card); font: 14px/1.5 inherit; font-family: inherit; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.cursor-settings { scroll-margin-top: 80px; }
+.view > .link:last-child { margin-top: 8px; }

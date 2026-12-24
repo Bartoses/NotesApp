@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Priority } from "@/lib/types";
 
-export type Tab = "todos" | "notes" | "today" | "projects" | "people" | "review" | "ask" | "snow" | "sort" | "settings";
+export type Tab = "todos" | "notes" | "today" | "projects" | "people" | "review" | "ask" | "snow" | "sort" | "export" | "settings";
 export interface View {
   tab: Tab;
   project: string | null;
@@ -10,7 +10,7 @@ export interface View {
   note: string | null; // open on top of the tab
   item: string | null; // to-do actions, on top of everything else
   compose: boolean;
-  level: Priority | null; // the priority being sorted
+  level: Priority | null; // the priority being sorted or copied
 }
 const HOME: View = { tab: "today", project: null, person: null, note: null, item: null, compose: false, level: null };
 const place = (v: View) => `${v.tab}|${v.project}|${v.person}`;
