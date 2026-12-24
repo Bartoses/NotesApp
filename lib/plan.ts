@@ -55,6 +55,8 @@ export function planNote(note: Note, p: ProcessedNote, known: Known, uid: () => 
   const save = new Map<string, Item>();
   const kept = new Set<string>();
   const repeats: Suggestion[] = [];
+  const chosen = note.pinned?.priority; // picked while writing: it goes for every to-do in the note
+  const raised: ProcessedNote["updates"] = [];
 
   for (const it of p.items) {
     const fresh: Item = {
@@ -65,7 +67,7 @@ export function planNote(note: Note, p: ProcessedNote, known: Known, uid: () => 
       projectId: it.project ? byName.get(it.project.toLowerCase())?.id : projects[0],
       person: it.person ?? undefined,
       due: it.due,
-      priority: it.priority,
+      priority: chosen ?? it.priority,
       status: "open",
       sourceQuote: it.sourceQuote,
       createdAt: now,
@@ -87,6 +89,7 @@ export function planNote(note: Note, p: ProcessedNote, known: Known, uid: () => 
         continue;
       }
       kept.add(same.id);
+      if (chosen) raised.push({ id: it.existing!, change: chosen === "medium" ? "normal_priority" : `${chosen}_priority`, date: null, sure: true, quote: it.sourceQuote });
       repeats.push({
         id: uid(),
         noteId: note.id,
@@ -100,7 +103,7 @@ export function planNote(note: Note, p: ProcessedNote, known: Known, uid: () => 
     } else save.set(fresh.id, fresh);
   }
 
-  const said = planUpdates(note, p.updates ?? [], known.refs, new Map([...byId, ...save]), earlier, uid);
+  const said = planUpdates(note, [...(p.updates ?? []), ...raised], known.refs, new Map([...byId, ...save]), earlier, uid);
   for (const i of said.changed) save.set(i.id, i);
   for (const u of p.updates ?? []) kept.add(known.refs.get(u.id) ?? ""); // talked about in the note, so still needed
   // To-dos that no longer appear in the note go, unless they were changed by hand or by a note.

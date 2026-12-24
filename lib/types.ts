@@ -23,7 +23,7 @@ export interface Note {
   summary?: string;
   area?: Area;
   projects: string[]; // project ids
-  pinned?: { projects: string[]; area?: Area }; // chosen by hand while writing; the AI must keep these
+  pinned?: { projects: string[]; area?: Area; priority?: Priority }; // chosen by hand while writing; the AI must keep these
   tags: string[];
   secretsRemoved: number;
   device?: string; // the only device that auto-organizes it, so synced notes aren't organized twice

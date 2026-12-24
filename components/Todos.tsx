@@ -22,7 +22,7 @@ export function Todos({ items, projects, onToggle, onOpenItem }: { items: Item[]
   );
 }
 
-export function Levels({ value, onPick, count }: { value: Priority; onPick: (p: Priority) => void; count?: (p: Priority) => number }) {
+export function Levels({ value, onPick, count }: { value?: Priority; onPick: (p: Priority) => void; count?: (p: Priority) => number }) {
   return (
     <div className="seg levels" role="group" aria-label="Priority">
       {PRIORITIES.map((p) => (

@@ -2,8 +2,9 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { createNote } from "@/lib/brain";
 import { buildIndex, guess } from "@/lib/live";
-import type { Area, Item, Note, Project } from "@/lib/types";
+import type { Area, Item, Note, Priority, Project } from "@/lib/types";
 import type { useDictation } from "./hooks";
+import { Levels } from "./Todos";
 import { Icon } from "./icons";
 
 export interface Draft {
@@ -12,6 +13,7 @@ export interface Draft {
   picked: string[]; // projects the user chose
   removed: string[]; // guesses the user rejected
   area?: Area;
+  priority?: Priority; // for every to-do in this note; without it SB decides
 }
 export const EMPTY_DRAFT: Draft = { text: "", spoken: false, picked: [], removed: [] };
 
@@ -64,7 +66,7 @@ export function Composer({
     saving.current = true;
     if (dict.listening) dict.cancel(); // the words still being heard are already in `text`
     try {
-      const pinned = draft.picked.length || draft.area ? { projects: draft.picked, area: draft.area } : undefined;
+      const pinned = draft.picked.length || draft.area || draft.priority ? { projects: draft.picked, area: draft.area, priority: draft.priority } : undefined;
       const { removed } = await createNote(text, draft.spoken ? "dictated" : "typed", undefined, undefined, { projects: themes.map((p) => p.id), area: shownArea, pinned });
       setDraft(EMPTY_DRAFT);
       let msg = online ? "Saved. SB is pulling out your to-dos." : "Saved on this phone. SB will organize it when you're back online.";
@@ -93,6 +95,7 @@ export function Composer({
           Save
         </button>
       </header>
+      <Levels value={draft.priority} onPick={(p) => setDraft((d) => ({ ...d, priority: d.priority === p ? undefined : p }))} />
       <textarea
         ref={area}
         value={live}

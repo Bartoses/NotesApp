@@ -349,3 +349,4 @@ button.item-text { display: -webkit-box; }
 .chips { scroll-margin-top: 84px; }
 .view > .chips { gap: 6px; }
 .view > .chips .pill { padding: 8px 12px; gap: 5px; }
+.composer .levels { margin: 4px 16px 6px; flex: none; }
