@@ -13,7 +13,7 @@ export default function Privacy() {
       <p>When the owner connects a Google account, SB can read:</p>
       <ul>
         <li>Google Calendar: events for the next 14 days.</li>
-        <li>Gmail: sender, subject and a short preview of inbox messages from the last 7 days.</li>
+        <li>Gmail: sender, subject and a short preview of inbox messages from the last 7 days. For accounts where the owner turns it on, whole emails, opened only to answer a question.</li>
         <li>Google Drive: the files the owner can open there. They are opened only to answer a question.</li>
         <li>The account&apos;s email address, to show which account is connected.</li>
       </ul>
@@ -25,7 +25,7 @@ export default function Privacy() {
       <h2>Where it goes</h2>
       <ul>
         <li>The latest schedule and email previews are kept on the owner&apos;s own devices.</li>
-        <li>Files from Google Drive are not stored by SB.</li>
+        <li>Files from Google Drive and whole emails are not stored by SB.</li>
         <li>Google sign-in access, notes and to-dos are stored encrypted in a private database hosted by Neon. The app runs on Vercel.</li>
         <li>When the owner asks SB a question or saves a note, and once a day to look for things worth pointing out, the text needed is sent to Anthropic&apos;s Claude API to produce the answer.</li>
         <li>The owner can let a work assistant read work notes and to-dos. Nothing from Google is included in that.</li>

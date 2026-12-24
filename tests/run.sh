@@ -43,7 +43,7 @@ if [ $# -gt 0 ]; then lane 5 "$@"; else
   lane 6 drive nav export &
   lane 7 mobile sort ui2 safety &
   lane 8 snow menu home sync &
-  lane 9 things off g &
+  lane 9 things off g mail &
   wait
 fi
 [ ! -s "$WORK/failed" ] && echo "All passed." || { echo "Failed: $(tr '\n' ' ' <"$WORK/failed")"; exit 1; }

@@ -110,12 +110,16 @@ export async function driveTools(tell: (e: AskEvent) => void) {
     tell({ status: query ? `Looking in Drive for "${query.slice(0, 60)}"…` : "Looking in Drive…" });
     const out: string[] = [];
     for (const a of list) {
-      const tok = await accessToken(a);
+      const tok = await accessToken(a).catch(() => null);
+      if (!tok) {
+        out.push(`(${a.email} couldn't be searched: Sean needs to connect it again in Settings)`);
+        continue;
+      }
       const words = query.trim() ? `(name contains ${quote(query.trim())} or fullText contains ${quote(query.trim())}) and ` : "";
       // Google can't sort a search of contents, so newest first is done here.
       const files = await find(`${words}mimeType != '${FOLDER}'`, tok, 50, words ? undefined : "modifiedTime desc");
       files.sort((x, y) => (y.modifiedTime ?? "").localeCompare(x.modifiedTime ?? ""));
-      out.push(...files.slice(0, 25).map((f) => `${f.id}: ${f.name} (${f.mimeType.split(/[./]/).pop()}, changed ${f.modifiedTime?.slice(0, 10)}${f.appProperties?.sb ? ", made by SB" : ""})`));
+      out.push(...files.slice(0, 25).map((f) => `${f.id}: ${f.name} (${f.mimeType.split(/[./]/).pop()}, changed ${f.modifiedTime?.slice(0, 10)}${f.appProperties?.sb ? ", made by SB" : ""}${list.length > 1 ? `, in ${a.email}` : ""})`));
     }
     return out.join("\n") || "Nothing found.";
   }
@@ -162,18 +166,7 @@ export async function driveTools(tell: (e: AskEvent) => void) {
 
   return {
     tools: TOOLS,
-    async run(name: string, input: unknown): Promise<{ content: Result; is_error?: boolean }> {
-      const i = (input ?? {}) as Record<string, string>;
-      try {
-        if (name === "search_files") return { content: await search(String(i.query ?? "")) };
-        if (name === "read_file") return { content: await read(String(i.id ?? "")) };
-        if (name === "draft_document") return { content: await draft(i) };
-        return { content: "Unknown tool.", is_error: true };
-      } catch (e) {
-        const m = e instanceof Error ? e.message : "failed";
-        return { content: m === "RECONNECT" ? "Google signed SB out. Sean needs to connect it again in Settings." : m, is_error: true };
-      }
-    },
+    run: async (name: string, i: Record<string, string>): Promise<Result> => (name === "search_files" ? await search(String(i.query ?? "")) : name === "read_file" ? await read(String(i.id ?? "")) : await draft(i)),
   };
 }
 

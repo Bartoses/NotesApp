@@ -5,7 +5,7 @@ import { passcode } from "@/lib/brain";
 interface Status {
   configured: boolean;
   redirectUri: string;
-  accounts: { email: string; calendar: boolean; gmail: boolean }[];
+  accounts: { email: string; calendar: boolean; gmail: boolean; openMail: boolean }[];
 }
 
 export function GoogleSettings({ onChange }: { onChange: () => void }) {
@@ -34,10 +34,11 @@ export function GoogleSettings({ onChange }: { onChange: () => void }) {
     <section className="card form">
       <h3>Google</h3>
       <p className="muted small">
-        Calendar and Gmail are read-only: SB can see your schedule and the last week of your main inbox, but can&apos;t change or send anything. Event details and short email previews are sent to the AI when you use Ask.
+        Calendar and Gmail are read-only: SB can&apos;t change or send anything. The AI gets your schedule and short previews of this week&apos;s inbox. With whole emails on, Ask can also search that account and open an email to answer you. It doesn&apos;t keep them.
       </p>
       {s?.accounts.map((a) => (
-        <div key={a.email} className="row-between">
+        <div key={a.email} className="google-account">
+        <div className="row-between">
           <span>
             {a.email}
             {(!a.calendar || !a.gmail) && <span className="small danger"> · no access to {[!a.calendar && "Calendar", !a.gmail && "Gmail"].filter(Boolean).join(" or ")}; connect again and tick every box</span>}
@@ -54,6 +55,22 @@ export function GoogleSettings({ onChange }: { onChange: () => void }) {
           >
             Disconnect
           </button>
+        </div>
+        {a.gmail && (
+          <label className="switch">
+            <span className="grow">Open whole emails</span>
+            <input
+              type="checkbox"
+              role="switch"
+              checked={a.openMail}
+              aria-label={`Open whole emails of ${a.email}`}
+              onChange={act(async () => {
+                await call("/api/google", "PATCH", { email: a.email, openMail: !a.openMail });
+                await load();
+              })}
+            />
+          </label>
+        )}
         </div>
       ))}
       {s && !s.configured && (

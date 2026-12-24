@@ -5,7 +5,7 @@ import { saysOff, type GoogleEmail, type GoogleEvent, type GoogleFeed } from "./
 
 // Calendar, Gmail and Drive are read-only. The one exception, drive.file, reaches only files SB made itself.
 const CAL = "https://www.googleapis.com/auth/calendar.readonly";
-const MAIL = "https://www.googleapis.com/auth/gmail.readonly";
+export const MAIL = "https://www.googleapis.com/auth/gmail.readonly";
 export const DRIVE_READ = "https://www.googleapis.com/auth/drive.readonly";
 export const DRIVE_MAKE = "https://www.googleapis.com/auth/drive.file";
 const SCOPES = ["openid", "email", CAL, MAIL, DRIVE_READ, DRIVE_MAKE];
@@ -14,7 +14,7 @@ const SCOPES = ["openid", "email", CAL, MAIL, DRIVE_READ, DRIVE_MAKE];
 const MOCK = process.env.SB_GOOGLE_MOCK;
 const OAUTH = MOCK ?? "https://oauth2.googleapis.com";
 const CALENDAR_API = `${MOCK ?? "https://www.googleapis.com"}/calendar/v3`;
-const GMAIL_API = `${MOCK ?? "https://gmail.googleapis.com"}/gmail/v1/users/me`;
+export const GMAIL_API = `${MOCK ?? "https://gmail.googleapis.com"}/gmail/v1/users/me`;
 
 const ID = process.env.GOOGLE_CLIENT_ID?.trim() ?? "";
 const CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET?.trim() ?? "";
@@ -71,6 +71,7 @@ async function token(params: Record<string, string>): Promise<TokenReply> {
 interface Saved {
   refresh: string;
   scope: string;
+  openMail?: boolean; // may Ask open whole emails? Unset until the user chooses
 }
 export type Account = Saved & { email: string };
 const recordKey = (email: string) => `google:${email}`;
@@ -81,7 +82,8 @@ export async function connect(req: Request, code: string): Promise<{ email: stri
   const claims = JSON.parse(Buffer.from(t.id_token!.split(".")[1], "base64url").toString()) as { email: string };
   const email = claims.email.toLowerCase();
   if (!t.refresh_token) throw new Error("Google did not grant lasting access.");
-  const saved: Saved = { refresh: t.refresh_token, scope: t.scope ?? "" };
+  const before = (await accounts()).find((a) => a.email === email); // connecting again keeps the choice
+  const saved: Saved = { refresh: t.refresh_token, scope: t.scope ?? "", openMail: before?.openMail };
   await store(email, saved);
   access.delete(email);
   return { email, missing: !(saved.scope.includes(CAL) && saved.scope.includes(MAIL)) };
@@ -99,7 +101,13 @@ export async function accounts(): Promise<Account[]> {
 }
 
 export async function listAccounts() {
-  return (await accounts()).map((a) => ({ email: a.email, calendar: a.scope.includes(CAL), gmail: a.scope.includes(MAIL) }));
+  return (await accounts()).map((a) => ({ email: a.email, calendar: a.scope.includes(CAL), gmail: a.scope.includes(MAIL), openMail: opensMail(a) }));
+}
+/** On from the start for a personal Gmail address. An address with its own domain may belong to a company, so the user turns that on. */
+export const opensMail = (a: Account) => a.openMail ?? /@(gmail|googlemail)\.com$/.test(a.email);
+export async function setOpensMail(email: string, openMail: boolean) {
+  const a = (await accounts()).find((x) => x.email === email);
+  if (a) await store(email, { refresh: a.refresh, scope: a.scope, openMail });
 }
 
 export async function disconnect(email: string) {
@@ -120,7 +128,7 @@ export async function accessToken(a: Account): Promise<string> {
   return t.access_token;
 }
 
-async function get<T>(url: string, tok: string): Promise<T> {
+export async function get<T>(url: string, tok: string): Promise<T> {
   const res = await fetch(url, { headers: { authorization: `Bearer ${tok}` }, cache: "no-store" });
   if (!res.ok) {
     const e = await res.json().catch(() => null);
@@ -175,7 +183,9 @@ function clean(s: string): string {
   const { text } = scrubSecrets(s);
   return /\b(code|passcode|otp|pin|verification|verify)\b/i.test(text) ? text.replace(/\b\d{3}[- ]?\d{3}\b|\b\d{4,8}\b/g, "[code removed]") : text;
 }
-const entities: Record<string, string> = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&#39;": "'" };
+const entities: Record<string, string> = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&#39;": "'", "&nbsp;": " " };
+export const unescapeHtml = (s: string) => s.replace(/&(amp|lt|gt|quot|#39|nbsp);/g, (x) => entities[x]).replace(/&#(\d{2,6});/g, (_, n) => (Number(n) < 0x110000 ? String.fromCodePoint(Number(n)) : ""));
+export const senderName = (from: string) => from.replace(/\s*<[^>]*>/, "").replace(/^"|"$/g, "") || from;
 
 async function emails(email: string, tok: string): Promise<GoogleEmail[]> {
   const p = new URLSearchParams({ q: "in:inbox category:primary newer_than:7d", maxResults: "25" });
@@ -193,12 +203,12 @@ async function emails(email: string, tok: string): Promise<GoogleEmail[]> {
     .filter((m) => !seen.has(m.threadId) && seen.add(m.threadId))
     .map((m) => {
       const h = (n: string) => m.payload.headers.find((x) => x.name.toLowerCase() === n)?.value ?? "";
-      const text = clean(`${h("subject") || "(no subject)"}\n${(m.snippet ?? "").replace(/&(amp|lt|gt|quot|#39);/g, (x) => entities[x])}`);
+      const text = clean(`${h("subject") || "(no subject)"}\n${unescapeHtml(m.snippet ?? "")}`);
       const cut = text.indexOf("\n");
       return {
         id: m.id,
         account: email,
-        from: h("from").replace(/\s*<[^>]*>/, "").replace(/^"|"$/g, "") || h("from"),
+        from: senderName(h("from")),
         subject: text.slice(0, cut),
         snippet: text.slice(cut + 1),
         at: Number(m.internalDate),

@@ -29,7 +29,7 @@ Rules:
 - At most 6 for the next 7 days, and no more than 2 on one day. Fewer is better than filling the week. Leave open space, above all in evenings and on weekends.
 - Go by what he says about himself: his usual week, his family, how often he wants to do things, and his goals. Cover the things he says slip, not only the fun ones.
 - Each must fit in a gap in his calendar, with room to get there and back. Treat events someone else may be counting on as fixed, and don't put anything heavy next to a full stretch of the day.
-- Weekdays from 08:00 to 17:00 are work, unless he is off that day. SB can't see his work meetings, so never suggest work.
+- Weekdays from 08:00 to 17:00 are work, unless he is off that day. Never suggest work itself.
 - Between 06:00 and 22:00 only. With small children, prefer daytime and early evening for family things.
 - For anything outdoors, choose the day by the forecast, and say so in the reason. Respect the limits given for the children. Never call riding, skiing or a slope safe.
 - Side projects: name the actual next step from his to-dos, not "work on the project".

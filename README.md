@@ -35,6 +35,7 @@ suggests calendar events and emails that you approve.
 - **About me**: ten short questions, answered by typing or talking, plus facts SB notices and the owner approves; stored encrypted and never part of Copy for AI or the Cursor connection
 - **Heads up**: once a day the server looks across notes, to-dos, calendar, email previews, snow and About me, and points out at most three things (`/api/heads`, `lib/server-heads.ts`); page cards are never sent to the AI
 - **Morning brief**: web push at 7am local time (hourly Vercel cron, needs `CRON_SECRET`).
+- **Whole emails**: Ask searches and opens Gmail conversations, per account, with codes and links taken out (`lib/server-mail.ts`)
 - **Google Drive**: Ask searches and reads any file in the connected Drives (`lib/server-drive.ts`), and drafts documents that are saved only on approval
 - **Google**: read-only Calendar (14 days) and Gmail (primary inbox, 7 days) for several accounts.
   Refresh tokens are stored encrypted.

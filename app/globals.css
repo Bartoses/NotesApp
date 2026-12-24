@@ -542,3 +542,5 @@ button.small { min-height: 40px; padding: 7px 14px; }
 .slot p { margin: 2px 0 0; font-size: 14.5px; line-height: 1.4; color: var(--muted); }
 .slot .btn { flex: none; min-height: 40px; padding: 7px 14px; font-size: 15px; color: var(--text); text-decoration: none; }
 .slot .icon-btn { flex: none; color: var(--muted); }
+.google-account { padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.google-account .switch { color: var(--muted); font-size: 15px; }

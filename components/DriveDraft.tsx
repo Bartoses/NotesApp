@@ -29,7 +29,7 @@ export function DriveDraft({ draft, onSaved }: { draft: Draft; onSaved: (f: Driv
   return (
     <div className="draft">
       <b>{draft.title}</b>
-      <span className="muted small">{saved ? "Saved in Google Drive" : draft.replace ? `Replaces the text of "${draft.replace.name}"` : "New Google Doc, in your SB folder"}</span>
+      <span className="muted small">{saved ? "Saved in Google Drive" : draft.replace ? `Replaces the text of "${draft.replace.name}"` : `New Google Doc in the SB folder of ${draft.account}`}</span>
       {!saved && (
         <div className="draft-body" tabIndex={0}>
           <RichText text={draft.body} />

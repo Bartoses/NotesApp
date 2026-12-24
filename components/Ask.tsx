@@ -40,7 +40,7 @@ export function Ask({ online }: { online: boolean }) {
       const res = await fetch("/api/ask", {
         method: "POST",
         headers: { "content-type": "application/json", "x-sb-passcode": await passcode() },
-        body: JSON.stringify({ question, today: todayISO(), context: await brainContext(), earlier: [...used.current].map(([id, name]) => `${name} (file ${id})`).join("; "), history: history.filter((m) => m.content).map(({ role, content }) => ({ role, content })) }),
+        body: JSON.stringify({ question, today: todayISO(), context: await brainContext(), earlier: [...used.current].map(([id, name]) => `${name} (${id.startsWith("mail:") ? "email" : "file"} ${id})`).join("; "), history: history.filter((m) => m.content).map(({ role, content }) => ({ role, content })) }),
       });
       if (!res.ok || !res.body) {
         const err = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
@@ -79,7 +79,7 @@ export function Ask({ online }: { online: boolean }) {
       {msgs.length === 0 && (
         <>
           <h1>Ask SB</h1>
-          <p className="muted">SB answers from your notes, to-dos, calendar and Google Drive.</p>
+          <p className="muted">SB answers from your notes, to-dos, calendar, email and Google Drive.</p>
           <div className="starters">
             {STARTERS.map((s) => (
               <button key={s} onClick={() => ask(s)} type="button">
@@ -97,7 +97,7 @@ export function Ask({ online }: { online: boolean }) {
               <div className="sources">
                 {m.files.map((f) => (
                   <a key={f.id} href={f.link} target="_blank" rel="noopener noreferrer">
-                    <Icon name="note" size={16} />
+                    <Icon name={f.id.startsWith("mail:") ? "inbox" : "note"} size={16} />
                     <span>{f.name}</span>
                   </a>
                 ))}
