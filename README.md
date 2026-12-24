@@ -27,6 +27,7 @@ suggests calendar events and emails that you approve.
   (Settings creates it). The note is stored first, then organized on the server.
 - **My pages**: one-line cards from other pages, read by the server from a mailbox (`HOME_CARDS_URL`, `HOME_CARDS_ANON_KEY`).
   Cards are validated in `lib/cards.ts`, cached per device, and never synced, backed up or sent to the AI.
+- **Side menu**: every place and the busiest projects; beside the page on a laptop (folds to icons), a drawer on a phone (`components/Menu.tsx`)
 - **About me**: ten short questions, answered by typing or talking, plus facts SB notices and the owner approves; stored encrypted and never part of Copy for AI or the Cursor connection
 - **Heads up**: once a day the server looks across notes, to-dos, calendar, email previews, snow and About me, and points out at most three things (`/api/heads`, `lib/server-heads.ts`); page cards are never sent to the AI
 - **Morning brief**: web push at 7am local time (hourly Vercel cron, needs `CRON_SECRET`).

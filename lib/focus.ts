@@ -24,6 +24,7 @@ export function headline(focus: Item[], today: string, cards: Card[] = []): stri
   const urgent = cards.filter((c) => c.urgent);
   const due = [...focus, ...urgent].filter((i) => i.due && i.due <= today).length;
   if (due) return `${due} ${due === 1 ? "thing is" : "things are"} due.`;
+  if (urgent.length === 1 && urgent[0].title.length <= 26) return `Take a look at ${urgent[0].title}.`;
   if (urgent.length) return `${urgent.length === 1 ? "One of your pages needs" : `${urgent.length} of your pages need`} attention.`;
   if (!focus.length) return "You're all clear.";
   return rank(focus[0]) < 2 ? "Nothing due today." : "Nothing urgent today.";

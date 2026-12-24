@@ -3,6 +3,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { About } from "@/components/About";
 import { Ask } from "@/components/Ask";
 import { Heads } from "@/components/Heads";
+import { Menu } from "@/components/Menu";
+import { useOpen, useWide } from "@/components/useMenu";
 import { guessed, headsFor, known, type Head } from "@/lib/about";
 import { Composer, EMPTY_DRAFT, type Draft } from "@/components/Composer";
 import { ItemSheet } from "@/components/ItemSheet";
@@ -278,7 +280,9 @@ export default function Home() {
   const reviewCount = waitingUpdates(brain.suggestions, brain.items).length + brain.suggestions.filter((s) => s.status === "pending" && s.kind !== "todo_update").length + brain.projects.filter((p) => p.isNew).length + brain.about.filter(guessed).length;
   const note = openNote ? brain.notes.find((n) => n.id === openNote) : null;
   const item = view.item ? brain.items.find((i) => i.id === view.item) : null;
-  const overlay = Boolean(note || item);
+  const wide = useWide();
+  const [menuOpen, flipMenu] = useOpen("sb-menu");
+  const overlay = Boolean(note || item || (view.menu && !wide));
   useEffect(() => {
     if (!overlay) return;
     const key = (e: KeyboardEvent) => e.key === "Escape" && back();
@@ -296,6 +300,7 @@ export default function Home() {
     setSearching(false);
     nav({ tab: t, project: null, person: null, note: null, item: null, compose: false });
   };
+  const search = () => (setArea("all"), go("notes"), setSearching(true));
   const browsing = tab === "todos" || tab === "projects" || tab === "people" || tab === "notes";
   // Update by itself when it can't interrupt anything.
   useFreshVersion(brain.loaded && !overlay && !composing && (tab === "today" || tab === "snow" || browsing) && !searching && !undo && !undoHead);
@@ -308,22 +313,54 @@ export default function Home() {
     </button>
   );
 
+  // The menu's projects: the busiest ones, and only this half of life while Today shows one.
+  const busy = new Map<string, number>();
+  for (const i of brain.items) if (i.status === "open" && i.projectId) busy.set(i.projectId, (busy.get(i.projectId) ?? 0) + 1);
+  const menuProjects = brain.projects.filter((p) => (show === "all" || p.area === show) && (busy.has(p.id) || p.id === project)).sort((a, b) => (busy.get(b.id) ?? 0) - (busy.get(a.id) ?? 0)).slice(0, 8);
+  const menu = (drawer: boolean) => (
+    <Menu
+      drawer={drawer}
+      open={drawer || menuOpen}
+      onFlip={drawer ? back : flipMenu}
+      tab={tab}
+      project={project}
+      projects={menuProjects}
+      review={reviewCount}
+      online={online}
+      draft={Boolean(draft.text.trim())}
+      onGo={(t) => ((t === "todos" || t === "projects" || t === "people" || t === "notes") && setArea("all"), go(t))}
+      onProject={(id) => (setSearching(false), nav({ tab: "projects", project: id, person: null, note: null, item: null, compose: false }))}
+      onSearch={search}
+      onWrite={() => nav({ compose: true })}
+      onTalk={talk}
+    />
+  );
+
   return (
-    <div className="app">
-      <header className="top">
+    <div className={wide ? `app wide ${menuOpen ? "" : "folded"}` : "app"}>
+      {wide && menu(false)}
+      {!wide && view.menu && (
+        <div className="sheet side-sheet" role="dialog" aria-modal="true" aria-label="Menu" onClick={(e) => e.target === e.currentTarget && back()}>
+          {menu(true)}
+        </div>
+      )}
+      {!wide && <header className="top">
+        <button className="icon-btn" onClick={() => nav({ menu: true })} aria-label="Menu" type="button">
+          <Icon name="menu" />
+        </button>
         <button className="brand" onClick={() => go("today")} type="button">
           <Mark /> SB
           {!online && <span className="offline">Offline</span>}
         </button>
         <div className="row">
-          <button className="icon-btn" onClick={() => (setArea("all"), go("notes"), setSearching(true))} title="Search notes" aria-label="Search notes" type="button">
+          <button className="icon-btn" onClick={search} title="Search notes" aria-label="Search notes" type="button">
             <Icon name="search" />
           </button>
           <button className="icon-btn" onClick={() => go("settings")} title="Settings" aria-label="Settings" type="button">
             <Icon name="settings" />
           </button>
         </div>
-      </header>
+      </header>}
 
       {(tab === "today" || browsing) && (
         <div className="seg area" role="group" aria-label="Show">
@@ -362,6 +399,7 @@ export default function Home() {
           <p className="empty">Loading…</p>
         ) : tab === "today" ? (
           <Today
+              wide={wide}
               items={mine.items}
               notes={mine.notes}
               projects={brain.projects}
@@ -492,13 +530,13 @@ export default function Home() {
         />
       )}
 
-      <nav className={tab === "about" ? "tabs no-mic" : "tabs"}>
+      {!wide && <nav className={tab === "about" ? "tabs no-mic" : "tabs"}>
         {tabs.slice(0, 2).map(tabButton)}
         <button className="fab" onClick={talk} aria-label="New voice note" type="button">
           <Icon name="mic" size={28} />
         </button>
         {tabs.slice(2).map(tabButton)}
-      </nav>
+      </nav>}
     </div>
   );
 }

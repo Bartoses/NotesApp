@@ -432,3 +432,58 @@ button.head-line { width: 100%; align-items: center; background: none; border-wi
 .about-list button { display: block; width: 100%; padding: 12px 0; background: none; border: none; border-bottom: 1px solid var(--line); border-radius: 0; text-align: left; }
 .about-text { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 2px; }
 .about-more { margin-top: 16px; }
+/* Side menu: beside the page on a wide screen, over it on a phone */
+.side { display: flex; flex-direction: column; gap: 4px; background: var(--card); padding: 14px 12px; overflow-y: auto; }
+.side-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.side-top .brand { padding-left: 8px; }
+.side-top .icon-btn { color: var(--muted); }
+.side-new { display: flex; gap: 8px; margin-bottom: 14px; }
+.side-new button { min-height: 44px; justify-content: center; white-space: nowrap; }
+.side-new .primary { flex: 1; }
+.side-list { display: flex; flex-direction: column; gap: 2px; }
+.side-item { width: 100%; min-height: 42px; gap: 12px; padding: 8px 10px; background: none; border: none; border-radius: 10px; color: var(--muted); font-size: 15.5px; font-weight: 550; text-align: left; position: relative; }
+.side-item svg { flex: none; }
+.side-item.on { background: var(--soft); color: var(--accent); font-weight: 650; }
+.side-badge { margin-left: auto; min-width: 20px; padding: 1px 6px; border-radius: 99px; background: var(--high); color: var(--bg); font-size: 12px; font-weight: 700; text-align: center; }
+.side-group { display: flex; align-items: center; }
+.side-fold { flex: none; width: 40px; min-height: 40px; justify-content: center; padding: 0; background: none; border: none; color: var(--muted); }
+.side-fold svg { transition: transform .15s; }
+.side-fold[aria-expanded="true"] svg { transform: rotate(90deg); }
+.side-projects { margin: 0 0 6px 21px; padding-left: 8px; border-left: 1px solid var(--line); }
+.side-projects .side-item { min-height: 38px; padding: 6px 10px; font-size: 14.5px; }
+.side-projects .dot { flex: none; }
+.side-foot { margin-top: auto; padding-top: 14px; }
+.side-sheet { justify-content: flex-start; }
+.side.drawer { width: min(300px, 84vw); height: 100dvh; padding-top: calc(14px + env(safe-area-inset-top)); padding-bottom: calc(20px + env(safe-area-inset-bottom)); }
+.side.drawer .side-item { min-height: 48px; }
+.app:not(.wide) > .top { padding-left: 6px; }
+.app:not(.wide) > .top .brand { margin-right: auto; }
+
+.app.wide { --side: 244px; --gap: max(36px, calc((100vw - var(--side) - 1060px) / 2)); max-width: none; padding: 0 var(--gap) 48px calc(var(--side) + var(--gap)); }
+.app.wide.folded { --side: 68px; }
+.wide .side:not(.drawer) { position: fixed; inset: 0 auto 0 0; z-index: 10; width: var(--side); border-right: 1px solid var(--line); }
+.side.folded .side-label { display: none; }
+.side.folded .side-top { justify-content: center; }
+.side.folded .side-new { flex-direction: column; }
+.side.folded .side-new button, .side.folded .side-item { justify-content: center; padding: 8px; }
+.side.folded .side-badge { position: absolute; top: 3px; right: 2px; margin: 0; min-width: 18px; padding: 0 5px; font-size: 11px; }
+.wide main { padding: 0; }
+.wide main > .view:not(.home) { max-width: 760px; }
+.wide .seg.area { margin: 22px 0 0; }
+.wide .setup-banner { width: 100%; margin: 14px 0 0; }
+.wide .subtabs { padding: 18px 0 0; }
+.wide .subtabs button { font-size: 28px; cursor: default; }
+.wide .subtabs button[aria-pressed="false"] { display: none; } /* the side menu has these */
+.wide .home h1 { font-size: 34px; margin-bottom: 18px; }
+.wide .toast, .wide .ask-bar { left: calc(50% + var(--side) / 2); }
+.wide .toast { bottom: 28px; }
+.wide .ask-bar { width: min(760px, calc(100% - var(--side) - 72px)); bottom: 0; padding: 12px 0 20px; }
+.wide .ask-bar { left: calc(var(--side) + var(--gap)); transform: none; }
+.wide .composer { left: var(--side); width: auto; margin: 0; padding-inline: max(0px, calc((100vw - var(--side) - 760px) / 2)); }
+.home-cols { display: grid; gap: 0 36px; }
+.home-cols > div { min-width: 0; }
+.home-cols > div > :first-child { margin-top: 0; }
+.home-aside .next-event:first-child { margin-top: 0; }
+@media (min-width: 1120px) { .home-cols { grid-template-columns: minmax(0, 1.45fr) minmax(300px, 1fr); } }
+.home-aside .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.side-new button { padding-inline: 11px; gap: 5px; }

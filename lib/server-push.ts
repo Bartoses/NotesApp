@@ -47,10 +47,14 @@ export async function unsubscribe(endpoint: string) {
   await query("delete from sb.push where id = $1", [id(endpoint)]);
 }
 
-/** Whether this device's brief may mention a page card. Pass a value to change it. */
-export async function briefCards(endpoint: string, on?: boolean): Promise<boolean> {
-  const rows = await query<{ cards: boolean }>("update sb.push set cards = coalesce($2::boolean, cards) where id = $1 returning cards", [id(endpoint), on ?? null]);
-  return rows[0]?.cards ?? false;
+export interface Shows {
+  cards: boolean; // a page card
+  heads: boolean; // personal heads-ups, in words
+}
+/** What this device's brief may show on its lock screen. Pass values to change them. */
+export async function briefShows(endpoint: string, to: Partial<Shows> = {}): Promise<Shows> {
+  const rows = await query<Shows>("update sb.push set cards = coalesce($2::boolean, cards), heads = coalesce($3::boolean, heads) where id = $1 returning cards, heads", [id(endpoint), to.cards ?? null, to.heads ?? null]);
+  return rows[0] ?? { cards: false, heads: false };
 }
 
 export function local(tz: string, now: Date) {
@@ -63,7 +67,7 @@ export function local(tz: string, now: Date) {
   return { day: `${p.year}-${p.month}-${p.day}`, hour: Number(p.hour), midnight: new Date(now.getTime() - sinceMidnight) };
 }
 
-export async function brief(tz: string, withCards: boolean, now = new Date()): Promise<{ title: string; body: string }> {
+export async function brief(tz: string, may: Shows, now = new Date()): Promise<{ title: string; body: string }> {
   const { day, midnight } = local(tz, now);
   const rows = await query<{ key: string; payload: string }>("select key, payload from sb.records where key like 'items:%' and not deleted");
   const items = rows.map((r) => JSON.parse(decrypt(r.payload, r.key)) as Item);
@@ -80,10 +84,14 @@ export async function brief(tz: string, withCards: boolean, now = new Date()): P
     if (next) lines.push(`First up, ${new Date(next.start).toLocaleTimeString("en-US", { timeZone: tz, hour: "numeric", minute: "2-digit" })}: ${next.title}`);
   }
   // What SB noticed today, if anything. The to-dos still follow if this fails.
-  for (const h of await todaysHeads(day).catch(() => [])) lines.push(`Heads up: ${h.title}`);
+  const heads = await todaysHeads(day).catch(() => []);
+  const open = heads.filter((h) => may.heads || h.area === "work");
+  for (const h of open) lines.push(`Heads up: ${h.title}`);
+  const kept = heads.length - open.length;
+  if (kept) lines.push(`${kept} personal heads-up${kept > 1 ? "s" : ""} in SB`);
   const snow = await getWeather().then((w) => weatherLine(w, now), () => null);
   if (snow) lines.push(snow.text);
-  const cards: Card[] = withCards && cardsConfigured ? await fetchCards().catch(() => []) : [];
+  const cards: Card[] = may.cards && cardsConfigured ? await fetchCards().catch(() => []) : [];
   const top = cards.find((c) => c.urgent); // already sorted, most urgent first
   if (top) {
     const extra = [top.due && dueLabel(top.due, day).toLowerCase(), asOf(top, now.getTime(), tz)].filter(Boolean).join(", ");
@@ -98,11 +106,10 @@ export async function brief(tz: string, withCards: boolean, now = new Date()): P
   };
 }
 
-interface Row {
+interface Row extends Shows {
   id: string;
   payload: string;
   tz: string;
-  cards: boolean;
 }
 async function send(row: Row, message: { title: string; body: string }) {
   const sub = JSON.parse(decrypt(row.payload, `push:${row.id}`)) as PushSubscription;
@@ -120,19 +127,19 @@ async function send(row: Row, message: { title: string; body: string }) {
 /** Runs hourly; sends to each device once, when it is 7am where that device is. */
 export async function sendBriefs(now = new Date()): Promise<number> {
   let sent = 0;
-  for (const row of await query<Row>("select id, payload, tz, cards from sb.push")) {
+  for (const row of await query<Row>("select id, payload, tz, cards, heads from sb.push")) {
     const { day, hour } = local(row.tz, now);
     if (hour !== BRIEF_HOUR) continue;
     const claimed = await query("update sb.push set last_day = $2 where id = $1 and last_day is distinct from $2 returning id", [row.id, day]);
     if (!claimed.length) continue;
     const look = lookAhead(row.tz, false, now).catch((e) => console.error("heads up failed:", e instanceof Error ? e.message : "unknown"));
     await Promise.race([look, new Promise((r) => setTimeout(r, LOOK_MS))]); // the brief never waits longer than this
-    if (await send(row, await brief(row.tz, row.cards, now))) sent++;
+    if (await send(row, await brief(row.tz, row, now))) sent++;
   }
   return sent;
 }
 
 export async function sendTest(endpoint: string): Promise<boolean> {
-  const [row] = await query<Row>("select id, payload, tz, cards from sb.push where id = $1", [id(endpoint)]);
-  return row ? send(row, await brief(row.tz, row.cards)) : false;
+  const [row] = await query<Row>("select id, payload, tz, cards, heads from sb.push where id = $1", [id(endpoint)]);
+  return row ? send(row, await brief(row.tz, row)) : false;
 }

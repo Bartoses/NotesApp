@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { checkPasscode } from "@/lib/server-auth";
 import { cardsConfigured } from "@/lib/server-cards";
-import { briefCards, publicKey, sendTest, subscribe, unsubscribe, validEndpoint } from "@/lib/server-push";
+import { briefShows, publicKey, sendTest, subscribe, unsubscribe, validEndpoint } from "@/lib/server-push";
 
 export const maxDuration = 60;
 const bad = (error: string) => NextResponse.json({ error }, { status: 400 });
@@ -27,12 +27,13 @@ export async function POST(req: Request) {
   return NextResponse.json({ ok: await sendTest(subscription.endpoint) });
 }
 
-/** Reads, or with "cards" changes, whether this device's brief may mention a page card. */
+/** Reads, or changes, what this device's brief may show on its lock screen. */
 export async function PATCH(req: Request) {
   const denied = await checkPasscode(req);
   if (denied) return denied;
-  const { endpoint, cards } = await req.json();
-  return NextResponse.json({ available: cardsConfigured, cards: await briefCards(String(endpoint), typeof cards === "boolean" ? cards : undefined) });
+  const { endpoint, cards, heads } = await req.json();
+  const flag = (v: unknown) => (typeof v === "boolean" ? v : undefined);
+  return NextResponse.json({ available: cardsConfigured, ...(await briefShows(String(endpoint), { cards: flag(cards), heads: flag(heads) })) });
 }
 
 export async function DELETE(req: Request) {

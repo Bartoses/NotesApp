@@ -54,7 +54,7 @@ export interface Verdict {
 /** Is it a day for small kids on the hill? Cold and wind matter more than new snow. */
 export function kidDay(d: Day): Verdict | null {
   if (d.feels === null || d.gust === null) return null;
-  if (d.feels < 5) return { level: "no", label: "Too cold" };
+  if (d.feels <= 10) return { level: "no", label: "Too cold" };
   if (d.gust >= 35) return { level: "no", label: "Too windy" };
   if (d.feels < 18) return { level: "ok", label: "Chilly" };
   if (d.gust >= 25) return { level: "ok", label: "Breezy" };

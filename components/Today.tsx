@@ -15,6 +15,7 @@ type Panel = "calendar" | "email" | "notes";
 let lastPanel: Panel | null = null; // still open when you come back to Today
 
 export function Today({
+  wide,
   items,
   notes,
   projects,
@@ -39,6 +40,7 @@ export function Today({
   heads,
   onAbout,
 }: {
+  wide: boolean; // room for two columns
   items: Item[];
   notes: Note[];
   projects: Project[];
@@ -76,7 +78,9 @@ export function Today({
 
   const snow = weather && now - weather.at < 18 * 3600000 ? weatherLine(weather) : null;
   const focus = focusList(items, today);
-  const next = feed?.events.find((e) => !e.allDay && onDay(e, today) && Date.parse(e.end) > now);
+  const later = (feed?.events.filter((e) => !e.allDay && onDay(e, today) && Date.parse(e.end) > now) ?? []).slice(0, wide ? 4 : 1);
+  const next = later[0];
+  const shown = wide ? 6 : 3; // to-dos on this screen, with the first one
   const waiting = new Set(items.filter((i) => i.status === "open" && i.type === "follow_up" && i.person).map((i) => i.person)).size;
   const [first] = focus;
   const firstDue = first && fmtDue(first.due);
@@ -94,36 +98,8 @@ export function Today({
     <ItemRow key={i.id} item={i} project={i.projectId ? pmap.get(i.projectId) : undefined} onToggle={() => onToggle(i)} onOpen={() => onOpenItem(i)} onOpenProject={i.projectId ? () => onOpenProject(i.projectId!) : undefined} />
   );
 
-  return (
-    <div className="view home">
-      <p className="home-date">{new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}</p>
-      <h1>{headline(focus, today, cards)}</h1>
-      {other && (
-        <button className="link home-other" onClick={other.onShow} type="button">
-          {other.count} {other.count === 1 ? "needs" : "need"} attention in {other.name} <Icon name="next" size={16} />
-        </button>
-      )}
-
-      {updated > 0 && (
-        <button className="updated" onClick={onSeeUpdates} type="button">
-          <Icon name="check" size={18} />
-          <span className="grow">{updated === 1 ? "1 to-do update" : `${updated} to-do updates`} from your notes</span>
-          <b>Check</b>
-        </button>
-      )}
-
-      <button className="write" onClick={onWrite} type="button">
-        {draftText ? (
-          <>
-            <b>Draft</b> <span className="clip">{draftText}</span>
-          </>
-        ) : (
-          <>
-            <Icon name="plus" size={20} /> Write a note
-          </>
-        )}
-      </button>
-
+  const doNow = (
+    <>
       {first && (
         <section className="do-now" aria-label={pressing ? "Do now" : "Good next step"}>
           <span className="do-now-label">{pressing ? "Do now" : "Good next step"}</span>
@@ -149,25 +125,32 @@ export function Today({
           </div>
         </section>
       )}
-
-      {next && (
-        <a className="next-event" href={next.link} target="_blank" rel="noreferrer">
+    </>
+  );
+  const events = (
+    <>
+      {later.map((e) => (
+        <a key={e.id} className="next-event" href={e.link} target="_blank" rel="noreferrer">
           <i />
           <span className="grow">
             <span className="muted small">
-              {Date.parse(next.start) <= now ? "Now" : "Next"}, {timeOf(next)}
+              {e === next ? (Date.parse(e.start) <= now ? "Now, " : "Next, ") : ""}
+              {timeOf(e)}
             </span>
-            <b>{next.title}</b>
+            <b>{e.title}</b>
           </span>
           <Icon name="next" size={18} />
         </a>
-      )}
+      ))}
       {feed?.errors.map((e) => (
         <p key={e} className="small danger">
           {e}
         </p>
       ))}
-
+    </>
+  );
+  const noticed = (
+    <>
       {heads}
       {onAbout && (
         <button className="updated invite" onClick={onAbout} type="button">
@@ -175,23 +158,27 @@ export function Today({
           <Icon name="next" size={18} />
         </button>
       )}
-
-      {pagesFirst && pages}
+    </>
+  );
+  const nextUp = (
+    <>
       {focus.length > 1 && (
         <section className="next-up">
           <div className="row-between">
             <h2>Next up</h2>
-            {focus.length > 3 && (
+            {focus.length > shown && (
               <button className="link" onClick={onAllTodos} type="button">
                 All {focus.length} to-dos
               </button>
             )}
           </div>
-          {focus.slice(1, 3).map(row)}
+          {focus.slice(1, shown).map(row)}
         </section>
       )}
-      {!pagesFirst && pages}
-
+    </>
+  );
+  const more = (
+    <>
       {weather && (
         <button className="next-event weather" onClick={onSnow} type="button">
           <Icon name="snow" />
@@ -231,6 +218,65 @@ export function Today({
         panel && schedule(panel)
       )}
       </section>
+    </>
+  );
+
+  return (
+    <div className="view home">
+      <p className="home-date">{new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}</p>
+      <h1>{headline(focus, today, cards)}</h1>
+      {other && (
+        <button className="link home-other" onClick={other.onShow} type="button">
+          {other.count} {other.count === 1 ? "needs" : "need"} attention in {other.name} <Icon name="next" size={16} />
+        </button>
+      )}
+
+      {updated > 0 && (
+        <button className="updated" onClick={onSeeUpdates} type="button">
+          <Icon name="check" size={18} />
+          <span className="grow">{updated === 1 ? "1 to-do update" : `${updated} to-do updates`} from your notes</span>
+          <b>Check</b>
+        </button>
+      )}
+
+
+      {!wide && (
+        <button className="write" onClick={onWrite} type="button">
+        {draftText ? (
+          <>
+            <b>Draft</b> <span className="clip">{draftText}</span>
+          </>
+        ) : (
+          <>
+            <Icon name="plus" size={20} /> Write a note
+          </>
+        )}
+      </button>
+      )}
+      {wide ? (
+        <div className="home-cols">
+          <div>
+            {doNow}
+            {noticed}
+            {nextUp}
+          </div>
+          <div className="home-aside">
+            {events}
+            {pages}
+            {more}
+          </div>
+        </div>
+      ) : (
+        <>
+          {doNow}
+          {events}
+          {noticed}
+          {pagesFirst && pages}
+          {nextUp}
+          {!pagesFirst && pages}
+          {more}
+        </>
+      )}
       {notes.length === 0 && <p className="empty">Tap the mic and say what&apos;s on your mind. SB sorts it into projects, to-dos and people to follow up with.</p>}
     </div>
   );
