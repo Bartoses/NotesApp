@@ -7,7 +7,7 @@ import { PagesSettings } from "./PagesSettings";
 import { WorkSettings } from "./WorkSettings";
 import { GoogleSettings } from "./GoogleSettings";
 import { createNote } from "@/lib/brain";
-import { exportAll, importAll, kvGet, kvSet } from "@/lib/db";
+import { exportAll, importAll, readBackup, kvGet, kvSet } from "@/lib/db";
 import { resetSync } from "@/lib/sync";
 import { readFiles, splitPaste, type ImportedNote } from "@/lib/importers";
 
@@ -199,10 +199,17 @@ export function Settings({ reload, onMsg, syncError, onGoogle, toCursor, onAbout
             hidden
             onChange={async (e) => {
               const f = e.target.files?.[0];
+              e.target.value = ""; // so the same file can be picked again
               if (!f) return;
-              await importAll(JSON.parse(await f.text()));
-              reload();
-              onMsg("Backup restored.");
+              try {
+                const data = readBackup(await f.text());
+                if (!confirm(`Restore this backup of ${data.notes.length} notes? It brings back anything missing, including what you deleted since. Newer versions stay as they are.`)) return;
+                const n = await importAll(data);
+                reload();
+                onMsg(n ? `Backup restored: ${n} note${n === 1 ? "" : "s"} brought back.` : "Backup checked. Every note was already here.");
+              } catch (err) {
+                onMsg(err instanceof Error ? err.message : "Couldn't restore that backup.");
+              }
             }}
           />
           <button onClick={() => backupRef.current?.click()} type="button">

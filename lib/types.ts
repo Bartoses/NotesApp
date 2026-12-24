@@ -27,7 +27,9 @@ export interface Note {
   tags: string[];
   secretsRemoved: number;
   device?: string; // the only device that auto-organizes it, so synced notes aren't organized twice
-  attempts?: number; // failed AI attempts; stops retrying (and paying) after 3
+  attempts?: number; // answers that were no good; stops retrying (and paying) after 3
+  outages?: number; // times the AI couldn't be reached; keeps trying, less and less often
+  retryAt?: number; // not before this time
 }
 
 export interface Item {

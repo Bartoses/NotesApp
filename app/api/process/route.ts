@@ -30,7 +30,9 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "The Anthropic API key is invalid." }, { status: 500 });
     }
     if (err instanceof Anthropic.APIError) {
-      return NextResponse.json({ error: `AI error: ${err.message}` }, { status: 502 });
+      const s = err.status;
+      const thisNote = !!s && s >= 400 && s < 500 && s !== 408 && s !== 409; // trying the same note again won't help
+      return NextResponse.json({ error: `AI error: ${err.message}` }, { status: thisNote ? 422 : 502 });
     }
     throw err;
   }

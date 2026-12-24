@@ -26,10 +26,10 @@ export async function createNote(raw: string, source: Note["source"], createdAt?
   const now = Date.now();
   const note: Note = {
     id: uid(),
-    title: title || text.trim().split("\n")[0].slice(0, 60) || "Untitled",
+    title: (title && scrubSecrets(title).text) || text.trim().split("\n")[0].slice(0, 60) || "Untitled",
     body: text,
     createdAt: createdAt ?? now,
-    updatedAt: now,
+    updatedAt: createdAt ?? now, // an imported note was written then, so its "tomorrow" is long gone
     source,
     status: "pending",
     projects: theme?.projects ?? [],
@@ -48,10 +48,7 @@ export async function updateNoteBody(id: string, raw: string) {
   const note = await d.get("notes", id);
   if (!note) return;
   const { text, removed } = scrubSecrets(raw);
-  note.body = text;
-  note.secretsRemoved += removed.length;
-  note.updatedAt = Date.now();
-  await requeue(note);
+  await requeue(id, { body: text, secretsRemoved: note.secretsRemoved + removed.length, updatedAt: Date.now() });
   return removed;
 }
 
@@ -75,8 +72,19 @@ export async function prioritizeNote(id: string, priority: Priority): Promise<It
 }
 
 /** Queue a note to be organized (again) by this device. */
-export async function requeue(note: Note) {
-  await (await db()).put("notes", { ...note, status: "pending", attempts: 0, error: undefined, device: await deviceId() });
+export async function requeue(id: string, change: Partial<Note> = {}) {
+  const device = await deviceId();
+  await changeNote(id, (n) => ({ ...n, ...change, status: "pending", attempts: 0, outages: undefined, retryAt: undefined, error: undefined, device }));
+}
+
+/** Changes a note as it is right now, in one step. Does nothing if it's gone or `change` returns null. */
+async function changeNote(id: string, change: (n: Note) => Note | null): Promise<Note | null> {
+  const tx = (await db()).transaction("notes", "readwrite");
+  const now = await tx.store.get(id);
+  const next = now ? change(now) : null;
+  if (next) await tx.store.put(next);
+  await tx.done;
+  return next;
 }
 
 export async function deleteNote(id: string) {
@@ -94,7 +102,15 @@ export async function knownPeople(): Promise<string[]> {
 }
 
 let running = false;
-export const MAX_ATTEMPTS = 3;
+const MAX_ATTEMPTS = 3;
+const MAX_OUTAGES = 10; // about three days
+const WAIT_MINUTES = [1, 5, 15, 60, 240, 720];
+
+/** The AI is down or busy: nothing is wrong with the note, so try again later. */
+class Outage extends Error {}
+
+/** True while SB will organize the note by itself. Notes an older version gave up on get another go. */
+export const willRetry = (n: Note) => n.status !== "processed" && (n.outages ?? 0) < MAX_OUTAGES && ((n.attempts ?? 0) < MAX_ATTEMPTS || !n.retryAt);
 
 /** Process every pending note. Safe to call often (online event, after save, on load). */
 export async function drainQueue(onChange?: () => void): Promise<{ processed: number; error?: string }> {
@@ -116,12 +132,13 @@ async function drain(onChange?: () => void): Promise<{ processed: number; error?
     const me = await deviceId();
     // "processing" here means the app was closed mid-way last time.
     const pending = (await d.getAll("notes")).filter(
-      (n) => n.status !== "processed" && (n.attempts ?? 0) < MAX_ATTEMPTS && (!n.device || n.device === me),
+      (n) => willRetry(n) && (n.retryAt ?? 0) <= Date.now() && (!n.device || n.device === me),
     );
     pending.sort((a, b) => a.createdAt - b.createdAt);
-    for (const note of pending) {
-      note.status = "processing";
-      await d.put("notes", note);
+    for (const { id } of pending) {
+      // Look again: it may have been edited or deleted while the ones before it were organized.
+      const note = await changeNote(id, (n) => (willRetry(n) ? { ...n, status: "processing" } : null));
+      if (!note) continue;
       onChange?.();
       try {
         const projects = await d.getAll("projects");
@@ -142,20 +159,21 @@ async function drain(onChange?: () => void): Promise<{ processed: number; error?
             },
           }),
         });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error ?? `HTTP ${res.status}`);
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new (res.status === 429 || res.status >= 500 ? Outage : Error)(data.error ?? `HTTP ${res.status}`);
         if (await applyProcessed(note.id, data as ProcessedNote, note.body, refs)) processed++;
       } catch (e) {
         lastError = e instanceof Error ? e.message : String(e);
-        const fresh = await d.get("notes", note.id);
-        if (fresh) {
-          const setup = /passcode|API key|not set/i.test(lastError) || e instanceof TypeError; // TypeError: network dropped
-          fresh.status = setup ? "pending" : "error";
-          fresh.error = lastError;
-          if (!setup) fresh.attempts = (fresh.attempts ?? 0) + 1;
-          await d.put("notes", fresh);
-        }
-        if (/passcode|API key|not set/i.test(lastError)) break; // config problem: stop
+        const error = lastError;
+        const setup = /passcode|API key|not set/i.test(error);
+        const wait = (n: number) => Date.now() + WAIT_MINUTES[Math.min(n, WAIT_MINUTES.length - 1)] * 60000;
+        await changeNote(id, (n) => {
+          if (n.body !== note.body) return null; // edited meanwhile: the new text is still queued
+          if (setup || e instanceof TypeError) return { ...n, status: "pending", error }; // TypeError: network dropped
+          if (e instanceof Outage) return { ...n, status: "error", error, outages: (n.outages ?? 0) + 1, retryAt: wait(n.outages ?? 0) };
+          return { ...n, status: "error", error, attempts: (n.attempts ?? 0) + 1, retryAt: wait(n.attempts ?? 0) };
+        });
+        if (setup || e instanceof Outage) break; // the others would fail too
       }
       onChange?.();
     }
@@ -204,7 +222,7 @@ export async function brainContext(): Promise<string> {
   lines.push("\n## Notes (newest first)");
   const sorted = [...notes].sort((a, b) => b.createdAt - a.createdAt).slice(0, 150);
   for (const n of sorted) {
-    const date = new Date(n.createdAt).toISOString().slice(0, 10);
+    const date = todayISO(new Date(n.createdAt));
     const body = n.body.length > 1500 ? n.body.slice(0, 1500) + "…" : n.body;
     lines.push(`### ${n.title} (${date})${n.summary ? `\nSummary: ${n.summary}` : ""}\n${body}`);
   }

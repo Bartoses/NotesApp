@@ -77,13 +77,48 @@ export async function exportAll() {
   };
 }
 
-export async function importAll(data: Awaited<ReturnType<typeof exportAll>>) {
-  const d = await db();
-  const tx = d.transaction(["notes", "items", "projects", "suggestions", "about"], "readwrite");
-  for (const n of data.notes ?? []) await tx.objectStore("notes").put(n);
-  for (const i of data.items ?? []) await tx.objectStore("items").put(i);
-  for (const p of data.projects ?? []) await tx.objectStore("projects").put(p);
-  for (const a of data.about ?? []) await tx.objectStore("about").put(a);
-  for (const s of data.suggestions ?? []) await tx.objectStore("suggestions").put(s);
+type Backup = Omit<Awaited<ReturnType<typeof exportAll>>, "version" | "exportedAt">;
+
+/** Reads a backup file. Throws a message for the user if it isn't one. */
+export function readBackup(text: string): Backup {
+  let data: Record<string, unknown> | null = null;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    /* not JSON */
+  }
+  if (!data || !Array.isArray(data.notes)) throw new Error("That isn't an SB backup file. Nothing was changed.");
+  const list = <T>(name: string, words: string[]): T[] => {
+    const rows = data![name] ?? [];
+    const good = Array.isArray(rows) && rows.every((r) => r && ["id", ...words].every((k) => typeof r[k] === "string"));
+    if (!good) throw new Error("That backup file is damaged. Nothing was changed.");
+    return rows;
+  };
+  const notes = list<Note>("notes", ["title", "body"]);
+  if (!notes.every((n) => typeof n.createdAt === "number" && Array.isArray(n.projects))) throw new Error("That backup file is damaged. Nothing was changed.");
+  return { notes, items: list("items", ["noteId", "text"]), projects: list("projects", ["name"]), suggestions: list("suggestions", ["noteId", "title"]), about: list("about", ["text"]) };
+}
+
+/** Puts back what's missing or older here. Anything newer on this device stays. Returns how many notes came back. */
+export async function importAll(data: Backup): Promise<number> {
+  const device = await deviceId();
+  const tx = (await db()).transaction(["notes", "items", "projects", "suggestions", "about"], "readwrite");
+  const [notes, items, projects, suggestions, about] = [tx.objectStore("notes"), tx.objectStore("items"), tx.objectStore("projects"), tx.objectStore("suggestions"), tx.objectStore("about")];
+  const back = new Set<string>();
+  const kept = new Set<string>();
+  for (const n of data.notes) {
+    const here = await notes.get(n.id);
+    if (here && (here.updatedAt ?? 0) >= (n.updatedAt ?? 0)) kept.add(n.id);
+    else {
+      back.add(n.id);
+      await notes.put(n.status === "processed" ? n : { ...n, status: "pending", device });
+    }
+  }
+  // To-dos follow their note: next to a newer note, one that's missing was replaced by it.
+  for (const i of data.items) if (!kept.has(i.noteId) && !(await items.get(i.id))) await items.put(i);
+  for (const s of data.suggestions) if (!kept.has(s.noteId) && !(await suggestions.get(s.id))) await suggestions.put(s);
+  for (const p of data.projects) if (!(await projects.get(p.id))) await projects.put(p);
+  for (const a of data.about) if (((await about.get(a.id))?.updatedAt ?? 0) < (a.updatedAt ?? 0)) await about.put(a);
   await tx.done;
+  return back.size;
 }

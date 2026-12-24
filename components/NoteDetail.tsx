@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { deleteNote, MAX_ATTEMPTS, requeue, updateNoteBody } from "@/lib/brain";
+import { deleteNote, requeue, updateNoteBody, willRetry } from "@/lib/brain";
 import type { Item, Note, Priority, Project, Suggestion } from "@/lib/types";
 import { waitingUpdates } from "@/lib/updates";
 import { Updates } from "./Updates";
@@ -84,12 +84,12 @@ export function NoteDetail({
         {note.status !== "processed" && (
           <div className="card banner">
             {note.status === "error"
-              ? `Couldn't organize: ${note.error} ${(note.attempts ?? 0) < MAX_ATTEMPTS ? "It will retry automatically." : "It stopped retrying."}`
+              ? `Couldn't organize: ${note.error} ${willRetry(note) ? "SB will try again by itself." : "SB stopped trying."}`
               : "Waiting to be organized."}{" "}
             <button
               className="small"
               onClick={async () => {
-                await requeue(note);
+                await requeue(note.id);
                 reload();
               }}
               type="button"

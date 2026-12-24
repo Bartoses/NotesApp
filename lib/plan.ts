@@ -63,6 +63,8 @@ export function planNote(note: Note, p: ProcessedNote, known: Known, uid: () => 
     chosen && !p.items.length && !p.updates?.length
       ? [{ existing: null, type: "action", text: p.title || note.title, project: null, person: null, due: null, priority: chosen, sourceQuote: "" }]
       : p.items;
+  const imported = note.source === "apple-notes" || note.source === "import";
+  const today = new Date(now - 86400000).toISOString().slice(0, 10); // a day to spare for time zones
   for (const it of lines) {
     const fresh: Item = {
       id: uid(),
@@ -71,7 +73,7 @@ export function planNote(note: Note, p: ProcessedNote, known: Known, uid: () => 
       text: it.text,
       projectId: it.project ? byName.get(it.project.toLowerCase())?.id : projects[0],
       person: it.person ?? undefined,
-      due: it.due,
+      due: imported && it.due && it.due < today ? null : it.due, // long past, so not a deadline anymore
       priority: chosen ?? it.priority,
       ...(chosen && (it.type !== "reference" || lines.length === 1) ? { wanted: true as const } : {}),
       status: "open",
@@ -131,6 +133,8 @@ export function planNote(note: Note, p: ProcessedNote, known: Known, uid: () => 
       status: "processed",
       error: undefined,
       attempts: 0,
+      outages: undefined,
+      retryAt: undefined,
     },
   };
 }
