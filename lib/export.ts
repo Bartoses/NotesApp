@@ -32,10 +32,10 @@ export function exportText({ notes, items, projects }: Brain, pick: Pick, now = 
     .filter((i) => i.status === "open" && isTask(i) && itemIn(i) && i.createdAt >= since && (!pick.project || i.projectId === pick.project))
     .filter((i) => !pick.level || PRIORITIES.indexOf(i.priority) <= PRIORITIES.indexOf(pick.level))
     .sort(byImportance);
-  // Emails were written by other people, so their text never goes to an assistant that can act.
+  // Emails were written by other people, so their text never goes to an assistant that can act. Heads up may draw on personal things.
   const words = pick.text
     ? notes
-        .filter((n) => n.source !== "email" && noteIn(n) && n.createdAt >= since && (!pick.project || n.projects.includes(pick.project)))
+        .filter((n) => n.source !== "email" && n.source !== "heads-up" && noteIn(n) && n.createdAt >= since && (!pick.project || n.projects.includes(pick.project)))
         .filter((n) => !pick.level || todos.some((i) => i.noteId === n.id))
         .sort((a, b) => b.createdAt - a.createdAt)
         .slice(0, MAX_NOTES)

@@ -28,6 +28,8 @@ create table if not exists sb.capture_key (
 );
 -- The one key that lets a work assistant read work notes (and nothing else). Only its hash is stored.
 create table if not exists sb.work_key (only_row boolean primary key default true check (only_row), key_hash text not null, last_used timestamptz);
+-- When SB last looked for things to point out, so it happens once a day.
+create table if not exists sb.heads_run (only_row boolean primary key default true check (only_row), day text, last_day text, runs int not null default 0, at timestamptz not null);
 -- Notes just spoken to Siri, safe here until they are organized; payload is encrypted.
 create table if not exists sb.inbox (id text primary key, payload text not null, device text not null, tz text not null, leased_until timestamptz);
 -- Devices that want the 7am brief; payload is encrypted.

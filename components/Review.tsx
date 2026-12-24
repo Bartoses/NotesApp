@@ -5,6 +5,8 @@ import { Icon } from "./icons";
 import { waitingUpdates } from "@/lib/updates";
 import { Paged } from "./Paged";
 import { Updates } from "./Updates";
+import { guessed, type About } from "@/lib/about";
+import { Noticed } from "./About";
 import type { Item, Project, Suggestion } from "@/lib/types";
 
 function when(s: Suggestion): string {
@@ -18,6 +20,7 @@ function when(s: Suggestion): string {
 
 export function Review({
   suggestions,
+  about,
   items,
   projects,
   reload,
@@ -26,6 +29,7 @@ export function Review({
   onOpenNote,
 }: {
   suggestions: Suggestion[];
+  about: About[];
   items: Item[];
   projects: Project[];
   reload: () => void;
@@ -58,13 +62,14 @@ export function Review({
   return (
     <div className="view">
       <h1>Review</h1>
-      {pending.length + newProjects.length + unsure.length + made.length === 0 && <p className="empty">All clear.</p>}
+      {pending.length + newProjects.length + unsure.length + made.length + about.filter(guessed).length === 0 && <p className="empty">All clear.</p>}
       {unsure.length > 0 && (
         <section>
           <h2>Did you mean these?</h2>
           <Updates list={unsure} reload={reload} onMsg={onMsg} onOpenNote={onOpenNote} />
         </section>
       )}
+      <Noticed about={about} reload={reload} />
       {made.length > 0 && (
         <section>
           <h2>Updated from your notes</h2>

@@ -1,5 +1,6 @@
 "use client";
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
+import type { About, Head } from "./about";
 import type { Item, Note, Project, Suggestion } from "./types";
 
 interface SBSchema extends DBSchema {
@@ -7,6 +8,8 @@ interface SBSchema extends DBSchema {
   items: { key: string; value: Item; indexes: { byNote: string; byStatus: string } };
   projects: { key: string; value: Project };
   suggestions: { key: string; value: Suggestion; indexes: { byStatus: string } };
+  about: { key: string; value: About };
+  heads: { key: string; value: Head };
   kv: { key: string; value: unknown };
   sync: { key: string; value: { key: string; seq: number; json: string | null } };
 }
@@ -15,8 +18,11 @@ let dbp: Promise<IDBPDatabase<SBSchema>> | null = null;
 
 export function db() {
   if (!dbp) {
-    dbp = openDB<SBSchema>("sean-brain", 2, {
-      upgrade(d, oldVersion) {
+    dbp = openDB<SBSchema>("sean-brain", 3, {
+      upgrade(d, oldVersion, _new, tx) {
+        d.createObjectStore("about", { keyPath: "id" });
+        d.createObjectStore("heads", { keyPath: "id" });
+        if (oldVersion >= 1) tx.objectStore("kv").put(0, "syncCursor"); // fetch what an older version of SB passed over
         if (oldVersion < 2) d.createObjectStore("sync", { keyPath: "key" });
         if (oldVersion >= 1) return;
         const notes = d.createObjectStore("notes", { keyPath: "id" });
@@ -67,15 +73,17 @@ export async function exportAll() {
     items: await d.getAll("items"),
     projects: await d.getAll("projects"),
     suggestions: await d.getAll("suggestions"),
+    about: await d.getAll("about"),
   };
 }
 
 export async function importAll(data: Awaited<ReturnType<typeof exportAll>>) {
   const d = await db();
-  const tx = d.transaction(["notes", "items", "projects", "suggestions"], "readwrite");
+  const tx = d.transaction(["notes", "items", "projects", "suggestions", "about"], "readwrite");
   for (const n of data.notes ?? []) await tx.objectStore("notes").put(n);
   for (const i of data.items ?? []) await tx.objectStore("items").put(i);
   for (const p of data.projects ?? []) await tx.objectStore("projects").put(p);
+  for (const a of data.about ?? []) await tx.objectStore("about").put(a);
   for (const s of data.suggestions ?? []) await tx.objectStore("suggestions").put(s);
   await tx.done;
 }

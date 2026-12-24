@@ -1,6 +1,7 @@
 "use client";
 // Client-side orchestration: save notes locally first, then organize them
 // with the AI whenever we're online. Works offline; the queue drains later.
+import { aboutContext, type About, type Head } from "./about";
 import { db, deviceId, kvGet, kvSet, uid } from "./db";
 import { weatherContext, type Weather } from "./weather";
 import type { ProcessedNote } from "./schema";
@@ -190,8 +191,8 @@ export async function brainContext(): Promise<string> {
   const [projects, items, notes] = await Promise.all([d.getAll("projects"), d.getAll("items"), d.getAll("notes")]);
   const pname = new Map(projects.map((p) => [p.id, p.name]));
   const open = items.filter((i) => i.status === "open");
-  const lines: string[] = [];
-  lines.push("## Projects");
+  const lines: string[] = [`## ${aboutContext(await d.getAll("about"))}`];
+  lines.push("\n## Projects");
   for (const p of projects) lines.push(`- ${p.name} [${p.area}]${p.description ? `: ${p.description}` : ""}`);
   lines.push("\n## Open items");
   for (const i of open)
@@ -293,4 +294,42 @@ export async function undoUpdate(id: string): Promise<string> {
   await tx.objectStore("suggestions").put({ ...s, status: "rejected" });
   await tx.done;
   return s.update.extra ? "Added." : item ? "Undone." : "That to-do no longer exists.";
+}
+
+/** Asks the server for today's Heads up, once a day and not before 5am. True if there is something new to sync. */
+export async function refreshHeads(again = false): Promise<boolean> {
+  const code = await passcode();
+  if (!code || !navigator.onLine) return false;
+  const day = todayISO();
+  if (!again) {
+    if (new Date().getHours() < 5) return false;
+    const last = await kvGet<{ day: string; at: number; ok: boolean }>("headsAsked");
+    if (last?.day === day && (last.ok || Date.now() - last.at < 30 * 60000)) return false;
+  }
+  await kvSet("headsAsked", { day, at: Date.now(), ok: false });
+  const res = await fetch("/api/heads", { method: "POST", headers: { "content-type": "application/json", "x-sb-passcode": code }, body: JSON.stringify({ tz: Intl.DateTimeFormat().resolvedOptions().timeZone, again }) });
+  if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? "SB couldn't look ahead just now.");
+  await kvSet("headsAsked", { day, at: Date.now(), ok: true });
+  return ((await res.json()) as { ran: boolean }).ran;
+}
+
+/** Saves something about the user, with any password or key taken out. */
+export async function saveAbout(id: string, raw: string) {
+  const text = scrubSecrets(raw).text.trim();
+  const d = await db();
+  if (text) await d.put("about", { id, text, updatedAt: Date.now() });
+  else await d.delete("about", id);
+}
+export async function answerGuess(a: About, yes: boolean) {
+  await (await db()).put("about", yes ? { id: a.id, text: a.text, updatedAt: Date.now() } : { ...a, status: "no", updatedAt: Date.now() });
+}
+
+/** Puts a to-do SB proposed on the list, with a short note to hang it on. */
+export async function addFromHead(h: Head) {
+  const now = Date.now();
+  const id = uid();
+  const tx = (await db()).transaction(["notes", "items"], "readwrite");
+  await tx.objectStore("notes").put({ id, title: h.subject!, body: `${h.title}\n${h.why}`, createdAt: now, updatedAt: now, source: "heads-up", status: "processed", area: h.area, projects: [], tags: [], secretsRemoved: 0 });
+  await tx.objectStore("items").put({ id: uid(), noteId: id, type: "action", text: h.subject!, due: h.date ?? null, priority: "medium", status: "open", createdAt: now });
+  await tx.done;
 }

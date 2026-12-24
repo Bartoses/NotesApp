@@ -58,7 +58,7 @@ export async function capture(key: string, raw: string): Promise<Captured> {
   return "saved";
 }
 
-async function load<T extends { id: string }>(kind: string, seqs?: Map<string, number>): Promise<T[]> {
+export async function load<T extends { id: string }>(kind: string, seqs?: Map<string, number>): Promise<T[]> {
   const rows = await query<{ key: string; seq: string; payload: string }>("select key, seq, payload from sb.records where key like $1 and not deleted", [`${kind}:%`]);
   for (const r of rows) seqs?.set(r.key, Number(r.seq));
   return rows.map((r) => JSON.parse(decrypt(r.payload, r.key)) as T);

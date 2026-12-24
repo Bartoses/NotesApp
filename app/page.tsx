@@ -1,6 +1,9 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { About } from "@/components/About";
 import { Ask } from "@/components/Ask";
+import { Heads } from "@/components/Heads";
+import { guessed, headsFor, known, type Head } from "@/lib/about";
 import { Composer, EMPTY_DRAFT, type Draft } from "@/components/Composer";
 import { ItemSheet } from "@/components/ItemSheet";
 import { Todos } from "@/components/Todos";
@@ -20,7 +23,7 @@ import { PRIORITY_LABEL } from "@/components/ui";
 import { Snow } from "@/components/Snow";
 import { Today } from "@/components/Today";
 import { Schedule } from "@/components/Schedule";
-import { todayISO, cachedCards, cachedWeather, drainQueue, passcode, prioritizeNote, refreshCards, refreshGoogle, refreshWeather } from "@/lib/brain";
+import { todayISO, cachedCards, cachedWeather, drainQueue, passcode, prioritizeNote, refreshCards, refreshGoogle, refreshHeads, refreshWeather } from "@/lib/brain";
 import type { Card } from "@/lib/cards";
 import type { GoogleFeed } from "@/lib/google";
 import { db, kvGet, kvSet } from "@/lib/db";
@@ -55,7 +58,8 @@ export default function Home() {
   const [area, setArea] = useState<Show>("all");
   const [toast, setToast] = useState<string | null>(null);
   const [undo, setUndo] = useState<Item[] | null>(null);
-  const [show, setShow] = useShow(tab !== "today" || composing || Boolean(openNote || view.item || undo));
+  const [undoHead, setUndoHead] = useState<Head | null>(null);
+  const [show, setShow] = useShow(tab !== "today" || composing || Boolean(openNote || view.item || undo || undoHead));
   const [needsCode, setNeedsCode] = useState(false);
   const { reload } = brain;
 
@@ -88,12 +92,14 @@ export default function Home() {
     if (quiet && toastRef.current) return;
     toastRef.current = m;
     setUndo(null);
+    setUndoHead(null);
     setToast(m);
     clearTimeout(toastTimer.current);
     toastTimer.current = setTimeout(() => {
       toastRef.current = null;
       setToast(null);
       setUndo(null);
+      setUndoHead(null);
     }, m.includes("secret") ? 12000 : 6000);
   }, []);
 
@@ -130,6 +136,17 @@ export default function Home() {
   useEffect(() => {
     cachedWeather().then((w) => setWeather((cur) => cur ?? w));
   }, []);
+
+  // Once a day SB looks for things worth pointing out. It takes a while, so nothing waits for it.
+  const ahead = useCallback(
+    async (again = false) => {
+      if (again) await sync(); // so it sees what was just written
+      const ran = await refreshHeads(again);
+      if (ran) await sync();
+      return ran;
+    },
+    [sync],
+  );
 
   // Returning from Google's sign-in page.
   useEffect(() => {
@@ -169,6 +186,7 @@ export default function Home() {
       await drain();
       await sync();
       await google();
+      ahead().catch(() => {}); // tries again later
     };
     tick();
     const on = () => {
@@ -182,13 +200,13 @@ export default function Home() {
       document.removeEventListener("visibilitychange", on);
       clearInterval(t);
     };
-  }, [drain, sync, google, pages, snow]);
+  }, [drain, sync, google, pages, snow, ahead]);
 
   // Upload local edits shortly after they happen.
   useEffect(() => {
     const t = setTimeout(sync, 3000);
     return () => clearTimeout(t);
-  }, [brain.notes, brain.items, brain.projects, brain.suggestions, sync]);
+  }, [brain.notes, brain.items, brain.projects, brain.suggestions, brain.about, brain.heads, sync]);
 
   // Kick the queue whenever a new pending note shows up.
   const pendingCount = brain.notes.filter((n) => n.status === "pending").length;
@@ -202,7 +220,7 @@ export default function Home() {
     if (show === "all") return null;
     const them = show === "work" ? "personal" : "work";
     const here = new Set(mine.items.map((i) => i.id));
-    const count = pressingCount(only(brain, them).items.filter((i) => !here.has(i.id)), todayISO(), cards.filter((c) => c.area === them));
+    const count = pressingCount(only(brain, them).items.filter((i) => !here.has(i.id)), todayISO(), cards.filter((c) => c.area === them)) + headsFor(brain.heads, todayISO(), brain.about).filter((h) => h.area === them).length;
     return count ? { name: them === "work" ? "Work" : "Personal", count, onShow: () => setShow(them) } : null;
   }, [brain, show, mine, cards, setShow]);
 
@@ -226,6 +244,11 @@ export default function Home() {
     if (before.length) setUndo(before);
   }
   async function undoLast() {
+    if (undoHead) {
+      await (await db()).put("heads", undoHead);
+      reload();
+      return msg("Undone.");
+    }
     if (!undo) return;
     await put(...undo);
     msg("Undone.");
@@ -252,7 +275,7 @@ export default function Home() {
   }, [tab, newest, seen]);
   const updated = seen === null ? 0 : made.filter((s) => s.createdAt > Math.max(seen, Date.now() - 2 * 86400000)).length;
 
-  const reviewCount = waitingUpdates(brain.suggestions, brain.items).length + brain.suggestions.filter((s) => s.status === "pending" && s.kind !== "todo_update").length + brain.projects.filter((p) => p.isNew).length;
+  const reviewCount = waitingUpdates(brain.suggestions, brain.items).length + brain.suggestions.filter((s) => s.status === "pending" && s.kind !== "todo_update").length + brain.projects.filter((p) => p.isNew).length + brain.about.filter(guessed).length;
   const note = openNote ? brain.notes.find((n) => n.id === openNote) : null;
   const item = view.item ? brain.items.find((i) => i.id === view.item) : null;
   const overlay = Boolean(note || item);
@@ -275,7 +298,7 @@ export default function Home() {
   };
   const browsing = tab === "todos" || tab === "projects" || tab === "people" || tab === "notes";
   // Update by itself when it can't interrupt anything.
-  useFreshVersion(brain.loaded && !overlay && !composing && (tab === "today" || tab === "snow" || browsing) && !searching && !undo);
+  useFreshVersion(brain.loaded && !overlay && !composing && (tab === "today" || tab === "snow" || browsing) && !searching && !undo && !undoHead);
   const isOn = (t: Tab) => tab === t || (t === "todos" && (browsing || tab === "sort" || tab === "export")) || (t === "today" && tab === "snow");
   const tabButton = (t: (typeof tabs)[number]) => (
     <button key={t.id} className={isOn(t.id) ? "active" : ""} aria-current={isOn(t.id) ? "page" : undefined} onClick={() => (t.id === "todos" && !browsing && setArea("all"), go(t.id))} type="button">
@@ -359,6 +382,20 @@ export default function Home() {
               onAllPeople={() => (setArea(show), go("people"))}
               updated={updated}
               onSeeUpdates={() => go("review")}
+              heads={
+                <Heads
+                  list={headsFor(brain.heads, todayISO(), brain.about).filter((h) => show === "all" || h.area === show)}
+                  all={brain.heads}
+                  items={brain.items}
+                  onOpenItem={openItem}
+                  reload={reload}
+                  onMsg={(m, before) => {
+                    msg(m);
+                    if (before) setUndoHead(before);
+                  }}
+                />
+              }
+              onAbout={brain.about.some(known) || needsCode || !brain.notes.length ? null : () => nav({ tab: "about" })}
               schedule={(show) => feed && <Schedule key={show} show={show} feed={feed} reload={reload} onMsg={msg} />}
           />
         ) : tab === "todos" ? (
@@ -374,14 +411,27 @@ export default function Home() {
         ) : tab === "people" ? (
           <People items={filtered.items} projects={brain.projects} selected={person} onSelect={(p) => (p ? nav({ person: p }) : back())} onToggle={toggle} onOpenItem={openItem} />
         ) : tab === "review" ? (
-          <Review suggestions={brain.suggestions} items={brain.items} onMsg={msg} projects={brain.projects} reload={reload} onOpenProject={goProject} onOpenNote={setOpenNote} />
+          <Review about={brain.about} suggestions={brain.suggestions} items={brain.items} onMsg={msg} projects={brain.projects} reload={reload} onOpenProject={goProject} onOpenNote={setOpenNote} />
         ) : tab === "snow" ? (
           <Snow weather={weather} onBack={back} />
+        ) : tab === "about" ? (
+          <About
+            about={brain.about}
+            reload={reload}
+            onBack={back}
+            onLook={() =>
+              ahead(true).then(
+                (ran) => msg(ran ? "SB took a fresh look. Anything it found is on Today." : "SB looked a moment ago. It can look up to 5 times a day, so try again shortly."),
+                (e) => msg(e instanceof TypeError ? "You're offline." : e.message),
+              )
+            }
+          />
         ) : tab === "ask" ? (
           <Ask online={online} />
         ) : (
           <Settings
             toCursor={project === "cursor"}
+            onAbout={() => nav({ tab: "about" })}
             reload={() => {
               reload();
               passcode().then((c) => setNeedsCode(!c));
@@ -416,7 +466,7 @@ export default function Home() {
       {toast && !composing && !item && (
         <div className="toast" role="status" onClick={() => ((toastRef.current = null), setToast(null))}>
           <span className="grow">{toast}</span>
-          {undo && (
+          {(undo || undoHead) && (
             <button onClick={(e) => (e.stopPropagation(), undoLast())} type="button">
               Undo
             </button>
@@ -442,7 +492,7 @@ export default function Home() {
         />
       )}
 
-      <nav className="tabs">
+      <nav className={tab === "about" ? "tabs no-mic" : "tabs"}>
         {tabs.slice(0, 2).map(tabButton)}
         <button className="fab" onClick={talk} aria-label="New voice note" type="button">
           <Icon name="mic" size={28} />

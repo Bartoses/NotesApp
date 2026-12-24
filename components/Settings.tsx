@@ -11,7 +11,7 @@ import { exportAll, importAll, kvGet, kvSet } from "@/lib/db";
 import { resetSync } from "@/lib/sync";
 import { readFiles, splitPaste, type ImportedNote } from "@/lib/importers";
 
-export function Settings({ reload, onMsg, syncError, onGoogle, toCursor }: { toCursor: boolean; reload: () => void; onMsg: (m: string) => void; syncError: string | null; onGoogle: () => void }) {
+export function Settings({ reload, onMsg, syncError, onGoogle, toCursor, onAbout }: { toCursor: boolean; onAbout: () => void; reload: () => void; onMsg: (m: string) => void; syncError: string | null; onGoogle: () => void }) {
   const [code, setCode] = useState("");
   const [status, setStatus] = useState<string>("");
   const [theme, setTheme] = useState<Theme>("light");
@@ -81,6 +81,14 @@ export function Settings({ reload, onMsg, syncError, onGoogle, toCursor }: { toC
             </button>
           ))}
         </div>
+      </section>
+
+      <section className="card form">
+        <h3>About me</h3>
+        <p className="muted small">What SB knows about your week, your people and what matters to you.</p>
+        <button onClick={onAbout} type="button">
+          Open About me
+        </button>
       </section>
 
       <SiriSettings onMsg={onMsg} />

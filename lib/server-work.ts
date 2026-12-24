@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { exportText, type Pick } from "./export";
-import { decrypt } from "./server-crypto";
+import { load } from "./server-capture";
 import { query, same, sign } from "./server-db";
 import type { Item, Note, Project } from "./types";
 
@@ -24,15 +24,11 @@ export async function checkWorkKey(key: string): Promise<boolean> {
   return Boolean(k) && same(hash(key), k.key_hash);
 }
 
-async function load<T>(kind: string): Promise<T[]> {
-  const rows = await query<{ key: string; payload: string }>("select key, payload from sb.records where key like $1 and not deleted", [`${kind}:%`]);
-  return rows.map((r) => JSON.parse(decrypt(r.payload, r.key)) as T);
-}
-
-/** Work only, whatever is asked for, and nothing that came from an email. */
+/** Work only, whatever is asked for, and nothing that came from an email or from Heads up. About me and Heads up themselves are never loaded here. */
 export async function readWork(ask: Omit<Pick, "area" | "project"> & { project?: string }): Promise<string> {
   const [notes, items, projects] = await Promise.all([load<Note>("notes"), load<Item>("items"), load<Project>("projects")]);
-  const emails = new Set(notes.filter((n) => n.source === "email").map((n) => n.id));
+  const emails = new Set(notes.filter((n) => n.source === "email" || n.source === "heads-up").map((n) => n.id));
+  const written = notes.filter((n) => !emails.has(n.id));
   const own = items.filter((i) => !emails.has(i.noteId));
   const work = projects.filter((p) => p.area === "work");
   let project: string | null = null;
@@ -43,5 +39,5 @@ export async function readWork(ask: Omit<Pick, "area" | "project"> & { project?:
     project = hit.id;
   }
   await query("update sb.work_key set last_used = now()");
-  return exportText({ notes, items: own, projects }, { level: ask.level, days: ask.days, text: ask.text, area: "work", project }).text;
+  return exportText({ notes: written, items: own, projects }, { level: ask.level, days: ask.days, text: ask.text, area: "work", project }).text;
 }

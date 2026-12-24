@@ -36,6 +36,8 @@ export function Today({
   updated,
   onSeeUpdates,
   schedule,
+  heads,
+  onAbout,
 }: {
   items: Item[];
   notes: Note[];
@@ -58,6 +60,8 @@ export function Today({
   updated: number; // to-dos changed by a note since you last looked
   onSeeUpdates: () => void;
   schedule: (show: "calendar" | "email") => ReactNode;
+  heads: ReactNode;
+  onAbout: (() => void) | null; // until SB knows something about the user
 }) {
   const [panel, setPanel] = useState(lastPanel);
   const panels = useRef<HTMLDivElement>(null);
@@ -163,6 +167,14 @@ export function Today({
           {e}
         </p>
       ))}
+
+      {heads}
+      {onAbout && (
+        <button className="updated invite" onClick={onAbout} type="button">
+          <b className="grow">Help SB get to know you</b>
+          <Icon name="next" size={18} />
+        </button>
+      )}
 
       {pagesFirst && pages}
       {focus.length > 1 && (

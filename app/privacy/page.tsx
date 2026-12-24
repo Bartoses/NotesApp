@@ -19,13 +19,13 @@ export default function Privacy() {
       <p>SB cannot send, change or delete anything in Google.</p>
 
       <h2>How it is used</h2>
-      <p>Only to show the owner&apos;s schedule and email in SB, to answer the owner&apos;s questions, to prepare a morning summary, and to turn an email into a to-do when the owner asks.</p>
+      <p>Only to show the owner&apos;s schedule and email in SB, to answer the owner&apos;s questions, to prepare a morning summary, to point out up to three things a day worth noticing, and to turn an email into a to-do when the owner asks.</p>
 
       <h2>Where it goes</h2>
       <ul>
         <li>The latest schedule and email previews are kept on the owner&apos;s own devices.</li>
         <li>Google sign-in access, notes and to-dos are stored encrypted in a private database hosted by Neon. The app runs on Vercel.</li>
-        <li>When the owner asks SB a question or saves a note, the text needed is sent to Anthropic&apos;s Claude API to produce the answer.</li>
+        <li>When the owner asks SB a question or saves a note, and once a day to look for things worth pointing out, the text needed is sent to Anthropic&apos;s Claude API to produce the answer.</li>
         <li>The owner can let a work assistant read work notes and to-dos. Nothing from Google is included in that.</li>
         <li>If the morning summary is on, it is sent encrypted through the phone maker&apos;s or browser&apos;s notification service.</li>
       </ul>

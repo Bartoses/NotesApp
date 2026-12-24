@@ -408,3 +408,27 @@ button.item-text { display: -webkit-box; }
 .do-now-row button { min-height: 48px; justify-content: center; padding: 8px; }
 .home .row-between h2 { margin-top: 22px; }
 .home .row-between .link { margin-top: 14px; }
+/* Heads up */
+.head { display: flex; align-items: flex-start; gap: 6px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.head:last-child { border-bottom: none; }
+.head b { font-size: 16.5px; font-weight: 600; line-height: 1.3; }
+.head p { margin: 2px 0 0; font-size: 15px; line-height: 1.4; color: var(--muted); }
+.head .btn { color: var(--text); text-decoration: none; }
+.head .btn, .head .grow button { margin-top: 9px; min-height: 40px; padding: 7px 14px; font-size: 15px; }
+.head .icon-btn { margin: -8px -10px 0 0; color: var(--muted); }
+.head-ask { display: flex; align-items: center; gap: 8px; margin-top: 8px; padding: 10px 14px; border-radius: 12px; background: var(--soft); font-size: 15px; }
+button.head-line { width: 100%; align-items: center; background: none; border-width: 0 0 1px; border-radius: 0; text-align: left; min-height: 48px; }
+.head-line svg { color: var(--muted); flex: none; }
+.invite { margin: 12px 0 0; }
+/* About me */
+.about-edit h1 { margin: 10px 0 6px; font-size: 26px; }
+.about-edit textarea { width: 100%; margin: 12px 0; font-size: 17px; }
+.about-row { display: flex; gap: 8px; }
+.about-row button { min-height: 50px; justify-content: center; }
+.about-mic { flex: none; padding: 8px 18px; color: var(--accent); font-weight: 600; }
+.tabs.no-mic .fab { visibility: hidden; } /* the interview has its own mic, and this one would start a note */
+.about-mic.on { background: var(--high); color: var(--bg); }
+.about-list { margin-top: 14px; }
+.about-list button { display: block; width: 100%; padding: 12px 0; background: none; border: none; border-bottom: 1px solid var(--line); border-radius: 0; text-align: left; }
+.about-text { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 2px; }
+.about-more { margin-top: 16px; }

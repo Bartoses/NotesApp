@@ -8,10 +8,12 @@ import { query, sign } from "./server-db";
 import { feed, googleConfigured } from "./server-google";
 import type { GoogleEvent } from "./google";
 import type { Item } from "./types";
+import { lookAhead, todaysHeads } from "./server-heads";
 import { getWeather } from "./server-weather";
 import { weatherLine } from "./weather";
 
 export const BRIEF_HOUR = 7;
+const LOOK_MS = 90000;
 
 // The push signing key is derived from SB_SECRET, so there is nothing extra to configure.
 function vapid() {
@@ -77,6 +79,8 @@ export async function brief(tz: string, withCards: boolean, now = new Date()): P
     const next = today.find((e) => !e.allDay);
     if (next) lines.push(`First up, ${new Date(next.start).toLocaleTimeString("en-US", { timeZone: tz, hour: "numeric", minute: "2-digit" })}: ${next.title}`);
   }
+  // What SB noticed today, if anything. The to-dos still follow if this fails.
+  for (const h of await todaysHeads(day).catch(() => [])) lines.push(`Heads up: ${h.title}`);
   const snow = await getWeather().then((w) => weatherLine(w, now), () => null);
   if (snow) lines.push(snow.text);
   const cards: Card[] = withCards && cardsConfigured ? await fetchCards().catch(() => []) : [];
@@ -120,7 +124,10 @@ export async function sendBriefs(now = new Date()): Promise<number> {
     const { day, hour } = local(row.tz, now);
     if (hour !== BRIEF_HOUR) continue;
     const claimed = await query("update sb.push set last_day = $2 where id = $1 and last_day is distinct from $2 returning id", [row.id, day]);
-    if (claimed.length && (await send(row, await brief(row.tz, row.cards, now)))) sent++;
+    if (!claimed.length) continue;
+    const look = lookAhead(row.tz, false, now).catch((e) => console.error("heads up failed:", e instanceof Error ? e.message : "unknown"));
+    await Promise.race([look, new Promise((r) => setTimeout(r, LOOK_MS))]); // the brief never waits longer than this
+    if (await send(row, await brief(row.tz, row.cards, now))) sent++;
   }
   return sent;
 }
