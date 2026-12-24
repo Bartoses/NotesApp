@@ -30,7 +30,6 @@ interface AskBody {
   question: string;
   today: string;
   context: string;
-  linked?: string[]; // Drive files linked in the user's own notes or question
   earlier?: string; // files used earlier in this chat
   history?: { role: "user" | "assistant"; content: string }[];
 }
@@ -48,8 +47,7 @@ export async function POST(req: Request) {
       const say = (text: string) => controller.enqueue(encoder.encode(text));
       const tell = (e: AskEvent) => say(`${MARK}${JSON.stringify(e)}${MARK}`);
       try {
-        const linked = (body.linked ?? []).filter((id) => typeof id === "string" && /^[\w-]{20,200}$/.test(id)).slice(0, 200);
-        const drive = await driveTools(linked, tell);
+        const drive = await driveTools(tell);
         const messages: Anthropic.Beta.BetaMessageParam[] = [
           ...(body.history ?? []).slice(-10),
           { role: "user", content: body.earlier && drive ? `${body.question}\n\n(Earlier in this chat: ${body.earlier})` : body.question },

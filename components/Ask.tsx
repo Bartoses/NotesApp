@@ -1,7 +1,7 @@
 "use client";
 import { useRef, useState } from "react";
-import { brainContext, linkedInNotes, passcode, todayISO } from "@/lib/brain";
-import { linkedFiles, readStream, type DriveDraft as Draft, type DriveFile } from "@/lib/drive";
+import { brainContext, passcode, todayISO } from "@/lib/brain";
+import { readStream, type DriveDraft as Draft, type DriveFile } from "@/lib/drive";
 import { DriveDraft } from "./DriveDraft";
 import { useDictation } from "./hooks";
 import { Icon } from "./icons";
@@ -40,7 +40,7 @@ export function Ask({ online }: { online: boolean }) {
       const res = await fetch("/api/ask", {
         method: "POST",
         headers: { "content-type": "application/json", "x-sb-passcode": await passcode() },
-        body: JSON.stringify({ question, today: todayISO(), context: await brainContext(), linked: [...new Set([...linkedFiles(question), ...(await linkedInNotes())])], earlier: [...used.current].map(([id, name]) => `${name} (file ${id})`).join("; "), history: history.filter((m) => m.content).map(({ role, content }) => ({ role, content })) }),
+        body: JSON.stringify({ question, today: todayISO(), context: await brainContext(), earlier: [...used.current].map(([id, name]) => `${name} (file ${id})`).join("; "), history: history.filter((m) => m.content).map(({ role, content }) => ({ role, content })) }),
       });
       if (!res.ok || !res.body) {
         const err = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
@@ -79,7 +79,7 @@ export function Ask({ online }: { online: boolean }) {
       {msgs.length === 0 && (
         <>
           <h1>Ask SB</h1>
-          <p className="muted">SB answers from your notes, to-dos, calendar and the Drive folders you chose.</p>
+          <p className="muted">SB answers from your notes, to-dos, calendar and Google Drive.</p>
           <div className="starters">
             {STARTERS.map((s) => (
               <button key={s} onClick={() => ask(s)} type="button">

@@ -1,9 +1,9 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import type { AskEvent, DriveDraft, DriveFile } from "./drive";
 import { scrubSecrets } from "./secrets";
-import { accessToken, accounts, DRIVE_MAKE, DRIVE_READ, saveFolders, type Account, type Folder } from "./server-google";
+import { accessToken, accounts, DRIVE_MAKE, DRIVE_READ, type Account } from "./server-google";
 
-// SB reads only inside the folders the user picked, plus files they linked in a note or question.
+// SB can read everything in the Drives the user connected, and opens a file only to answer a question.
 // It writes only documents it made itself, and only after the user approves the exact text.
 const BASE = process.env.SB_GOOGLE_MOCK ?? "https://www.googleapis.com";
 const API = `${BASE}/drive/v3/files`;
@@ -12,7 +12,6 @@ const DOC = "application/vnd.google-apps.document";
 const SHARED = "supportsAllDrives=true";
 const MAX_TEXT = 60_000;
 const MAX_PDF = 8_000_000;
-const MAX_FOLDERS = 400;
 
 interface Raw {
   id: string;
@@ -50,12 +49,10 @@ async function find(q: string, tok: string, size: number, order?: string): Promi
   return out.slice(0, size);
 }
 const meta = async (id: string, tok: string) => (await (await call(`${API}/${encodeURIComponent(id)}?${SHARED}&fields=${FIELDS}`, tok)).json()) as Raw;
-const inAny = (ids: string[]) => `(${ids.map((id) => `${quote(id)} in parents`).join(" or ")})`;
-const chunks = <T,>(list: T[], n: number) => Array.from({ length: Math.ceil(list.length / n) }, (_, i) => list.slice(i * n, i * n + n));
 const link = (f: Raw) => (f.webViewLink?.startsWith("https://") ? f.webViewLink : `https://drive.google.com/open?id=${f.id}`);
 
 export async function driveAccounts() {
-  return (await accounts()).map((a) => ({ email: a.email, on: a.scope.includes(DRIVE_READ), folders: a.folders ?? [] }));
+  return (await accounts()).map((a) => ({ email: a.email, on: a.scope.includes(DRIVE_READ) }));
 }
 async function account(email: string): Promise<{ a: Account; tok: string }> {
   const a = (await accounts()).find((x) => x.email === email && x.scope.includes(DRIVE_READ));
@@ -63,42 +60,13 @@ async function account(email: string): Promise<{ a: Account; tok: string }> {
   return { a, tok: await accessToken(a) };
 }
 
-/** Folders to choose from: the top level of My Drive, or any folder by name. */
-export async function listFolders(email: string, name: string): Promise<Folder[]> {
-  const { tok } = await account(email);
-  const q = name ? `name contains ${quote(name)}` : "'root' in parents";
-  return (await find(`mimeType = '${FOLDER}' and ${q}`, tok, 100, "name")).map((f) => ({ id: f.id, name: f.name }));
-}
-export async function chooseFolders(email: string, folders: Folder[]) {
-  trees.delete(email);
-  await saveFolders(email, folders);
-}
-
 /** SB's own folder, where the documents it makes go. */
 const ownFolder = async (tok: string) => (await find(`mimeType = '${FOLDER}' and appProperties has { key='sb' and value='folder' }`, tok, 1))[0]?.id;
-
-const trees = new Map<string, { key: string; until: number; ids: Set<string> }>();
-/** The chosen folders and everything below them. */
-async function tree(a: Account, tok: string): Promise<Set<string>> {
-  const key = (a.folders ?? []).map((f) => f.id).join();
-  const hit = trees.get(a.email);
-  if (hit && hit.key === key && hit.until > Date.now()) return hit.ids;
-  const own = await ownFolder(tok);
-  const ids = new Set([...(a.folders ?? []).map((f) => f.id), ...(own ? [own] : [])]);
-  let level = [...ids];
-  while (level.length && ids.size < MAX_FOLDERS) {
-    const found = (await Promise.all(chunks(level, 40).map((c) => find(`mimeType = '${FOLDER}' and ${inAny(c)}`, tok, MAX_FOLDERS)))).flat();
-    level = found.map((f) => f.id).filter((id) => !ids.has(id)).slice(0, MAX_FOLDERS - ids.size);
-    level.forEach((id) => ids.add(id));
-  }
-  trees.set(a.email, { key, until: Date.now() + 5 * 60000, ids });
-  return ids;
-}
 
 const TOOLS: Anthropic.Beta.BetaTool[] = [
   {
     name: "search_files",
-    description: "Search Sean's Google Drive, inside the folders he lets SB read, by file name and contents. Returns names, dates and IDs. Use one to three key words; every word must match, so try fewer or different words if nothing comes back. Leave the query empty for the most recently changed files.",
+    description: "Search all of Sean's Google Drive, including files shared with him, by file name and contents. Returns names, dates and IDs. Use one to three key words; every word must match, so try fewer or different words if nothing comes back. Leave the query empty for the most recently changed files.",
     input_schema: { type: "object", properties: { query: { type: "string" } }, required: ["query"] },
   },
   {
@@ -120,10 +88,9 @@ const TOOLS: Anthropic.Beta.BetaTool[] = [
 type Result = Anthropic.Beta.BetaToolResultBlockParam["content"];
 
 /** Drive for one question. Null when no account has Drive connected. */
-export async function driveTools(linked: string[], tell: (e: AskEvent) => void) {
+export async function driveTools(tell: (e: AskEvent) => void) {
   const list = (await accounts().catch(() => [])).filter((a) => a.scope.includes(DRIVE_READ));
   if (!list.length) return null;
-  const allowed = new Set(linked);
 
   async function locate(id: string): Promise<{ a: Account; tok: string; f: Raw }> {
     let why = "File not found.";
@@ -131,11 +98,7 @@ export async function driveTools(linked: string[], tell: (e: AskEvent) => void) 
       try {
         const tok = await accessToken(a);
         const f = await meta(id, tok);
-        if (f.trashed) continue;
-        if (allowed.has(id) || f.appProperties?.sb === "doc") return { a, tok, f };
-        const ids = await tree(a, tok);
-        if (f.parents?.some((p) => ids.has(p))) return { a, tok, f };
-        why = "That file is outside the folders SB may read. Sean can add its folder in Settings, or paste its link.";
+        if (!f.trashed) return { a, tok, f };
       } catch (e) {
         if (e instanceof Error && e.message === "RECONNECT") why = "Google signed SB out. Sean needs to connect it again in Settings.";
       }
@@ -148,14 +111,9 @@ export async function driveTools(linked: string[], tell: (e: AskEvent) => void) 
     const out: string[] = [];
     for (const a of list) {
       const tok = await accessToken(a);
-      const ids = [...(await tree(a, tok))];
-      if (!ids.length) {
-        out.push(`(${a.email}: Sean hasn't chosen any folders yet. He can do it in Settings, under Google Drive.)`);
-        continue;
-      }
       const words = query.trim() ? `(name contains ${quote(query.trim())} or fullText contains ${quote(query.trim())}) and ` : "";
       // Google can't sort a search of contents, so newest first is done here.
-      const files = (await Promise.all(chunks(ids, 40).map((c) => find(`${words}mimeType != '${FOLDER}' and ${inAny(c)}`, tok, 25, words ? undefined : "modifiedTime desc")))).flat();
+      const files = await find(`${words}mimeType != '${FOLDER}'`, tok, 50, words ? undefined : "modifiedTime desc");
       files.sort((x, y) => (y.modifiedTime ?? "").localeCompare(x.modifiedTime ?? ""));
       out.push(...files.slice(0, 25).map((f) => `${f.id}: ${f.name} (${f.mimeType.split(/[./]/).pop()}, changed ${f.modifiedTime?.slice(0, 10)}${f.appProperties?.sb ? ", made by SB" : ""})`));
     }
@@ -235,7 +193,6 @@ export async function saveDraft(d: DriveDraft): Promise<DriveFile> {
     const parent =
       (await ownFolder(tok)) ??
       ((await (await call(API, tok, { method: "POST", headers: json, body: JSON.stringify({ name: "SB", mimeType: FOLDER, appProperties: { sb: "folder" } }) })).json()) as Raw).id;
-    trees.delete(a.email); // so SB can read what it just made
     Object.assign(info, { parents: [parent], appProperties: { sb: "doc" } });
   }
   const edge = `sb-${crypto.randomUUID()}`;

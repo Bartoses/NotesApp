@@ -30,12 +30,12 @@ suggests calendar events and emails that you approve.
   Cards are validated in `lib/cards.ts`, cached per device, and never synced, backed up or sent to the AI.
 - **Days off**: an out-of-office event in the main calendar, or one titled with the user's name and OOO, keeps work out of Today, the morning brief and Heads up (`offWork` in `lib/google.ts`)
 - **Today**: the day's calendar in a small box, the top three things to do now with the full list by reason behind them, then a short checklist; on weekdays family and home things are listed under *This evening*
-- **Upcoming / Someday**: the days ahead (events and dated to-dos), and to-dos set aside plus ideas (`components/Later.tsx`)
+- **My week / Someday**: the next 7 days (events, dated to-dos, and times SB suggests keeping, `lib/server-week.ts`), and to-dos set aside plus ideas (`components/Later.tsx`)
 - **Side menu**: every place, and the busiest projects under Work and Personal with a circle for how much is done; beside the page on a laptop (folds to icons), a drawer on a phone (`components/Menu.tsx`)
 - **About me**: ten short questions, answered by typing or talking, plus facts SB notices and the owner approves; stored encrypted and never part of Copy for AI or the Cursor connection
 - **Heads up**: once a day the server looks across notes, to-dos, calendar, email previews, snow and About me, and points out at most three things (`/api/heads`, `lib/server-heads.ts`); page cards are never sent to the AI
 - **Morning brief**: web push at 7am local time (hourly Vercel cron, needs `CRON_SECRET`).
-- **Google Drive**: Ask searches and reads files in the folders picked in Settings (`lib/server-drive.ts`), and drafts documents that are saved only on approval
+- **Google Drive**: Ask searches and reads any file in the connected Drives (`lib/server-drive.ts`), and drafts documents that are saved only on approval
 - **Google**: read-only Calendar (14 days) and Gmail (primary inbox, 7 days) for several accounts.
   Refresh tokens are stored encrypted.
 - **Database**: uses `DATABASE_URL` (a Vercel/Neon Postgres) when set; tables are created on first use.

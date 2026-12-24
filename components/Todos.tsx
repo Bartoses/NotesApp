@@ -25,7 +25,7 @@ export function Todos({ items, projects, onToggle, onOpenItem, onSort, onExport,
       )}
       <div className="chips">
         <button className="pill place" onClick={onUpcoming} type="button">
-          Upcoming
+          My week
         </button>
         <button className="pill place" onClick={onSomeday} type="button">
           Someday <b>{items.filter(inSomeday).length || ""}</b>

@@ -68,14 +68,9 @@ async function token(params: Record<string, string>): Promise<TokenReply> {
   return data;
 }
 
-export interface Folder {
-  id: string;
-  name: string;
-}
 interface Saved {
   refresh: string;
   scope: string;
-  folders?: Folder[]; // the Drive folders SB may read
 }
 export type Account = Saved & { email: string };
 const recordKey = (email: string) => `google:${email}`;
@@ -86,8 +81,7 @@ export async function connect(req: Request, code: string): Promise<{ email: stri
   const claims = JSON.parse(Buffer.from(t.id_token!.split(".")[1], "base64url").toString()) as { email: string };
   const email = claims.email.toLowerCase();
   if (!t.refresh_token) throw new Error("Google did not grant lasting access.");
-  const before = (await accounts()).find((a) => a.email === email); // connecting again keeps the chosen folders
-  const saved: Saved = { refresh: t.refresh_token, scope: t.scope ?? "", folders: before?.folders };
+  const saved: Saved = { refresh: t.refresh_token, scope: t.scope ?? "" };
   await store(email, saved);
   access.delete(email);
   return { email, missing: !(saved.scope.includes(CAL) && saved.scope.includes(MAIL)) };
@@ -99,11 +93,6 @@ async function store(email: string, saved: Saved) {
     [email, encrypt(JSON.stringify(saved), recordKey(email))],
   );
 }
-export async function saveFolders(email: string, folders: Folder[]) {
-  const a = (await accounts()).find((x) => x.email === email);
-  if (a) await store(email, { refresh: a.refresh, scope: a.scope, folders });
-}
-
 export async function accounts(): Promise<Account[]> {
   const rows = await query<{ email: string; payload: string }>("select email, payload from sb.google_accounts order by added_at");
   return rows.map((r) => ({ email: r.email, ...(JSON.parse(decrypt(r.payload, recordKey(r.email))) as Saved) }));

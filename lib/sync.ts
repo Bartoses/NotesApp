@@ -5,7 +5,7 @@
 import { db, kvGet, kvSet, uid } from "./db";
 import type { Note } from "./types";
 
-const KINDS = ["projects", "notes", "items", "suggestions", "about", "heads"] as const;
+const KINDS = ["projects", "notes", "items", "suggestions", "about", "heads", "slots"] as const;
 type Kind = (typeof KINDS)[number];
 interface RemoteRow {
   key: string;

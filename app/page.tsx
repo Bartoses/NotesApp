@@ -25,14 +25,15 @@ import { Sort } from "@/components/Sort";
 import { useFreshVersion } from "@/components/useFreshVersion";
 import { PRIORITY_LABEL } from "@/components/ui";
 import { Snow } from "@/components/Snow";
-import { Someday, Upcoming } from "@/components/Later";
+import { MyWeek, Someday } from "@/components/Later";
 import { Today } from "@/components/Today";
 import { Schedule } from "@/components/Schedule";
-import { todayISO, cachedCards, cachedGoogle, cachedWeather, drainQueue, passcode, prioritizeNote, refreshCards, refreshGoogle, refreshHeads, refreshWeather } from "@/lib/brain";
+import { todayISO, cachedCards, cachedGoogle, cachedWeather, drainQueue, passcode, prioritizeNote, refreshCards, refreshGoogle, refreshHeads, refreshWeather, refreshWeek } from "@/lib/brain";
 import type { Card } from "@/lib/cards";
 import { backAtWork, offWork, type GoogleFeed } from "@/lib/google";
 import { db, kvGet, kvSet } from "@/lib/db";
 import { syncNow } from "@/lib/sync";
+import { openSlots, type Slot } from "@/lib/week";
 import { putOff, waitingUpdates, withPatch } from "@/lib/updates";
 import type { Item, Note, Priority, Project } from "@/lib/types";
 import type { Show } from "@/lib/area";
@@ -71,11 +72,11 @@ export default function Home() {
   const [area, setArea] = useState<Show>("all");
   const [toast, setToast] = useState<string | null>(null);
   const [undo, setUndo] = useState<Item[] | null>(null);
-  const [undoHead, setUndoHead] = useState<Head | null>(null);
+  const [undoWith, setUndoWith] = useState<(() => Promise<unknown>) | null>(null);
   const [feed, setFeed] = useState<GoogleFeed | null>(null);
   const dayStart = new Date().setHours(0, 0, 0, 0);
   const off = !!feed && offWork(feed.events, todayISO(), dayStart, Date.now());
-  const [show, setShow] = useShow(tab !== "today" || composing || Boolean(openNote || view.item || undo || undoHead), off);
+  const [show, setShow] = useShow(tab !== "today" || composing || Boolean(openNote || view.item || undo || undoWith), off);
   const [needsCode, setNeedsCode] = useState(false);
   const { reload } = brain;
 
@@ -108,23 +109,26 @@ export default function Home() {
     if (quiet && toastRef.current) return;
     toastRef.current = m;
     setUndo(null);
-    setUndoHead(null);
+    setUndoWith(null);
     setToast(m);
     clearTimeout(toastTimer.current);
     toastTimer.current = setTimeout(() => {
       toastRef.current = null;
       setToast(null);
       setUndo(null);
-      setUndoHead(null);
+      setUndoWith(null);
     }, m.includes("secret") ? 12000 : 6000);
   }, []);
 
   const [syncError, setSyncError] = useState<string | null>(null);
-  const syncing = useRef(false);
-  const sync = useCallback(async () => {
+  const syncing = useRef<Promise<void> | null>(null);
+  /** `after`: something new is waiting in the cloud, so a sync already under way may have missed it. */
+  const sync = useCallback(async (after = false) => {
     const code = await passcode();
+    if (after) while (syncing.current) await syncing.current;
     if (!code || !navigator.onLine || syncing.current) return;
-    syncing.current = true;
+    let done = () => {};
+    syncing.current = new Promise((r) => (done = r));
     try {
       const run = () => syncNow(code);
       const changed = navigator.locks ? await navigator.locks.request("sb-sync", run) : await run();
@@ -134,7 +138,8 @@ export default function Home() {
       // A dropped connection isn't worth a warning; it retries by itself.
       if (!(e instanceof TypeError)) setSyncError(e instanceof Error ? e.message : String(e));
     } finally {
-      syncing.current = false;
+      syncing.current = null;
+      done();
     }
   }, [reload]);
 
@@ -158,9 +163,20 @@ export default function Home() {
   // Once a day SB looks for things worth pointing out. It takes a while, so nothing waits for it.
   const ahead = useCallback(
     async (again = false) => {
-      if (again) await sync(); // so it sees what was just written
+      if (again) await sync(true); // so it sees what was just written
       const ran = await refreshHeads(again);
-      if (ran) await sync();
+      if (ran) await sync(true);
+      return ran;
+    },
+    [sync],
+  );
+
+  // Once a week it suggests times to keep, or whenever asked.
+  const plan = useCallback(
+    async (again = false) => {
+      if (again) await sync(true);
+      const ran = await refreshWeek(again);
+      if (ran) await sync(true);
       return ran;
     },
     [sync],
@@ -180,8 +196,8 @@ export default function Home() {
     };
     msg(text[r] ?? text.failed);
     setTab(r === "connected" ? "today" : "settings");
-    google(0);
-  }, [msg, google, setTab]);
+    void google(0).then(() => plan()).catch(() => {});
+  }, [msg, google, setTab, plan]);
 
   const drain = useCallback(async () => {
     const r = await drainQueue(reload);
@@ -205,6 +221,7 @@ export default function Home() {
       await sync();
       await google();
       ahead().catch(() => {}); // tries again later
+      plan().catch(() => {});
     };
     tick();
     const on = () => {
@@ -218,13 +235,13 @@ export default function Home() {
       document.removeEventListener("visibilitychange", on);
       clearInterval(t);
     };
-  }, [drain, sync, google, pages, snow, ahead]);
+  }, [drain, sync, google, pages, snow, ahead, plan]);
 
   // Upload local edits shortly after they happen.
   useEffect(() => {
     const t = setTimeout(sync, 3000);
     return () => clearTimeout(t);
-  }, [brain.notes, brain.items, brain.projects, brain.suggestions, brain.about, brain.heads, sync]);
+  }, [brain.notes, brain.items, brain.projects, brain.suggestions, brain.about, brain.heads, brain.slots, sync]);
 
   // Kick the queue whenever a new pending note shows up.
   const pendingCount = brain.notes.filter((n) => n.status === "pending").length;
@@ -265,14 +282,20 @@ export default function Home() {
     if (before.length) setUndo(before);
   }
   async function undoLast() {
-    if (undoHead) {
-      await (await db()).put("heads", undoHead);
+    if (undoWith) {
+      await undoWith();
       reload();
       return msg("Undone.");
     }
     if (!undo) return;
     await put(...undo);
     msg("Undone.");
+  }
+  async function decide(s: Slot, status: "held" | "no") {
+    await (await db()).put("slots", { ...s, status });
+    reload();
+    msg(status === "held" ? "Press Save in Google Calendar to keep it." : "OK, not this time.");
+    setUndoWith(() => async () => (await db()).put("slots", s));
   }
   const toggle = (i: Item) => change(i, { status: i.status === "open" ? "done" : "open" }, i.status === "open" ? "Done." : "Reopened.");
   const goProject = (id: string) => nav({ tab: "projects", project: id, note: null, item: null });
@@ -323,7 +346,7 @@ export default function Home() {
   const ahead7 = tab === "upcoming" || tab === "someday";
   const browsing = tab === "todos" || tab === "projects" || tab === "people" || tab === "notes";
   // Update by itself when it can't interrupt anything.
-  useFreshVersion(brain.loaded && !overlay && !composing && (tab === "today" || tab === "focus" || tab === "pages" || tab === "snow" || browsing || ahead7) && !searching && !undo && !undoHead);
+  useFreshVersion(brain.loaded && !overlay && !composing && (tab === "today" || tab === "focus" || tab === "pages" || tab === "snow" || browsing || ahead7) && !searching && !undo && !undoWith);
   const onToday = tab === "today" || tab === "focus" || tab === "pages"; // these follow Today's All / Personal / Work
   const isOn = (t: Tab) => tab === t || (t === "todos" && (browsing || ahead7 || tab === "sort" || tab === "export")) || (t === "today" && (tab === "snow" || tab === "focus" || tab === "pages"));
   const tabButton = (t: (typeof tabs)[number]) => (
@@ -445,6 +468,7 @@ export default function Home() {
               onFocus={() => nav({ tab: "focus" })}
               onAllPeople={() => (setArea(show), go("people"))}
               onUpcoming={() => (setArea(show), go("upcoming"))}
+              ideas={part === "work" ? 0 : openSlots(brain.slots).length}
               updated={updated}
               onSeeUpdates={() => go("review")}
               heads={
@@ -456,7 +480,7 @@ export default function Home() {
                   reload={reload}
                   onMsg={(m, before) => {
                     msg(m);
-                    if (before) setUndoHead(before);
+                    if (before) setUndoWith(() => async () => (await db()).put("heads", before));
                   }}
                 />
               }
@@ -470,7 +494,21 @@ export default function Home() {
         ) : tab === "todos" ? (
           <Todos onUpcoming={() => go("upcoming")} onSomeday={() => go("someday")} items={filtered.items} projects={brain.projects} onToggle={toggle} onOpenItem={openItem} onSort={(level) => nav({ tab: "sort", level })} onExport={(level) => nav({ tab: "export", level, project: null })} />
         ) : tab === "upcoming" ? (
-          <Upcoming items={filtered.items} projects={brain.projects} feed={feed} onToggle={toggle} onOpenItem={openItem} />
+          <MyWeek
+            items={filtered.items}
+            projects={brain.projects}
+            feed={feed}
+            slots={area === "work" ? null : brain.slots}
+            onToggle={toggle}
+            onOpenItem={openItem}
+            onSlot={decide}
+            onPlan={() =>
+              plan(true).then(
+                (ran) => msg(ran ? "Your week is planned. Hold the times you want to keep." : "SB planned a moment ago. It can plan up to 5 times a day, so try again shortly."),
+                (e) => msg(e instanceof TypeError ? "You're offline." : e.message),
+              )
+            }
+          />
         ) : tab === "someday" ? (
           <Someday items={filtered.items} projects={brain.projects} onToggle={toggle} onOpenItem={openItem} />
         ) : tab === "export" ? (
@@ -539,7 +577,7 @@ export default function Home() {
       {toast && !composing && !item && (
         <div className="toast" role="status" onClick={() => ((toastRef.current = null), setToast(null))}>
           <span className="grow">{toast}</span>
-          {(undo || undoHead) && (
+          {(undo || undoWith) && (
             <button onClick={(e) => (e.stopPropagation(), undoLast())} type="button">
               Undo
             </button>

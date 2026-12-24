@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { db } from "@/lib/db";
 import type { About, Head } from "@/lib/about";
 import type { Item, Note, Project, Suggestion } from "@/lib/types";
+import type { Slot } from "@/lib/week";
 
 export interface BrainData {
   notes: Note[];
@@ -11,24 +12,26 @@ export interface BrainData {
   suggestions: Suggestion[];
   about: About[];
   heads: Head[];
+  slots: Slot[];
   loaded: boolean;
 }
 
 export function useBrain() {
-  const [data, setData] = useState<BrainData>({ notes: [], items: [], projects: [], suggestions: [], about: [], heads: [], loaded: false });
+  const [data, setData] = useState<BrainData>({ notes: [], items: [], projects: [], suggestions: [], about: [], heads: [], slots: [], loaded: false });
   const reload = useCallback(async () => {
     const d = await db();
-    const [notes, items, projects, suggestions, about, heads] = await Promise.all([
+    const [notes, items, projects, suggestions, about, heads, slots] = await Promise.all([
       d.getAll("notes"),
       d.getAll("items"),
       d.getAll("projects"),
       d.getAll("suggestions"),
       d.getAll("about"),
       d.getAll("heads"),
+      d.getAll("slots"),
     ]);
     notes.sort((a, b) => b.createdAt - a.createdAt);
     projects.sort((a, b) => a.name.localeCompare(b.name));
-    setData({ notes, items, projects, suggestions, about, heads, loaded: true });
+    setData({ notes, items, projects, suggestions, about, heads, slots, loaded: true });
   }, []);
   useEffect(() => {
     reload();

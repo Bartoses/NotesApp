@@ -27,9 +27,3 @@ export function readStream(raw: string): { text: string; events: AskEvent[] } {
   });
   return { text, events };
 }
-
-const LINK = /https:\/\/(?:docs|drive)\.google\.com\/[^\s)>\]"']+/g;
-/** The IDs of files linked in some text. */
-export function linkedFiles(text: string): string[] {
-  return [...text.matchAll(LINK)].flatMap(([url]) => url.match(/\/d\/([\w-]{20,})/)?.[1] ?? url.match(/[?&]id=([\w-]{20,})/)?.[1] ?? []);
-}

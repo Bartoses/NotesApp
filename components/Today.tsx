@@ -36,6 +36,7 @@ export function Today({
   onAllPeople,
   onFocus,
   onUpcoming,
+  ideas,
   updated,
   onSeeUpdates,
   email,
@@ -64,6 +65,7 @@ export function Today({
   onAllPeople: () => void;
   onFocus: () => void;
   onUpcoming: () => void;
+  ideas: number; // times suggested in My week
   updated: number; // to-dos changed by a note since you last looked
   onSeeUpdates: () => void;
   email: ReactNode;
@@ -162,7 +164,8 @@ export function Today({
         <EventRow key={e.id} e={e} now={!e.allDay && Date.parse(e.start) <= now} />
       ))}
       <button className="link" onClick={onUpcoming} type="button">
-        {events.length > calendar.length ? `${events.length - calendar.length} more today, and the days ahead` : events.length ? "The days ahead" : "Nothing else in your calendar today. See the days ahead"}
+        {events.length > calendar.length ? `${events.length - calendar.length} more today. ` : events.length ? "" : "Nothing else in your calendar today. "}
+        My week{ideas > 0 && `: ${ideas} suggested time${ideas > 1 ? "s" : ""}`}
         <Icon name="next" size={16} />
       </button>
       {feed.errors.map((e) => (

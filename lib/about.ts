@@ -10,7 +10,7 @@ export interface About {
 }
 
 export const QUESTIONS: { id: string; label: string; ask: string; hint: string }[] = [
-  { id: "week", label: "My week", ask: "What does a normal week look like?", hint: "Work hours, school or daycare runs, exercise, regular commitments." },
+  { id: "week", label: "Usual week", ask: "What does a normal week look like?", hint: "Work hours, school or daycare runs, exercise, regular commitments." },
   { id: "family", label: "Family", ask: "Who's in your family, and what do you take care of?", hint: "Names, ages if you like, and what falls to you." },
   { id: "dates", label: "Dates to remember", ask: "Which dates should never slip?", hint: "Birthdays, anniversaries, renewals, season openers." },
   { id: "people", label: "People at work", ask: "Who matters most at work, and what do you need from each other?", hint: "Your manager, your team, the people you wait on." },

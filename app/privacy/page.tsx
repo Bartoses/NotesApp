@@ -14,7 +14,7 @@ export default function Privacy() {
       <ul>
         <li>Google Calendar: events for the next 14 days.</li>
         <li>Gmail: sender, subject and a short preview of inbox messages from the last 7 days.</li>
-        <li>Google Drive: files in the folders the owner chose, and files the owner linked in a note or question. They are opened only to answer a question.</li>
+        <li>Google Drive: the files the owner can open there. They are opened only to answer a question.</li>
         <li>The account&apos;s email address, to show which account is connected.</li>
       </ul>
       <p>SB can create documents in Google Drive and change the ones it created, each time only after the owner approves the text. It cannot send email, or change or delete anything else in Google.</p>

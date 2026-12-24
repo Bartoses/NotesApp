@@ -2,6 +2,7 @@
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
 import type { About, Head } from "./about";
 import type { Item, Note, Project, Suggestion } from "./types";
+import type { Slot } from "./week";
 
 interface SBSchema extends DBSchema {
   notes: { key: string; value: Note; indexes: { byStatus: string; byUpdated: number } };
@@ -10,6 +11,7 @@ interface SBSchema extends DBSchema {
   suggestions: { key: string; value: Suggestion; indexes: { byStatus: string } };
   about: { key: string; value: About };
   heads: { key: string; value: Head };
+  slots: { key: string; value: Slot };
   kv: { key: string; value: unknown };
   sync: { key: string; value: { key: string; seq: number; json: string | null } };
 }
@@ -18,10 +20,13 @@ let dbp: Promise<IDBPDatabase<SBSchema>> | null = null;
 
 export function db() {
   if (!dbp) {
-    dbp = openDB<SBSchema>("sean-brain", 3, {
+    dbp = openDB<SBSchema>("sean-brain", 4, {
       upgrade(d, oldVersion, _new, tx) {
-        d.createObjectStore("about", { keyPath: "id" });
-        d.createObjectStore("heads", { keyPath: "id" });
+        d.createObjectStore("slots", { keyPath: "id" });
+        if (oldVersion < 3) {
+          d.createObjectStore("about", { keyPath: "id" });
+          d.createObjectStore("heads", { keyPath: "id" });
+        }
         if (oldVersion >= 1) tx.objectStore("kv").put(0, "syncCursor"); // fetch what an older version of SB passed over
         if (oldVersion < 2) d.createObjectStore("sync", { keyPath: "key" });
         if (oldVersion >= 1) return;

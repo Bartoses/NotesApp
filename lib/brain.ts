@@ -1,7 +1,7 @@
 "use client";
 // Client-side orchestration: save notes locally first, then organize them
 // with the AI whenever we're online. Works offline; the queue drains later.
-import { linkedFiles } from "./drive";
+import { openSlots } from "./week";
 import { aboutContext, type About, type Head } from "./about";
 import { db, deviceId, kvGet, kvSet, uid } from "./db";
 import { weatherContext, type Weather } from "./weather";
@@ -205,12 +205,6 @@ async function applyProcessed(noteId: string, p: ProcessedNote, sentBody: string
 }
 
 /** Compact text snapshot of the brain for the Ask view. */
-/** Drive files the user linked in their notes. Notes made from an email don't count: someone else wrote those links. */
-export async function linkedInNotes(): Promise<string[]> {
-  const notes = await (await db()).getAll("notes");
-  return notes.filter((n) => n.source !== "email" && n.source !== "heads-up").flatMap((n) => linkedFiles(n.body));
-}
-
 export async function brainContext(): Promise<string> {
   const d = await db();
   const [projects, items, notes] = await Promise.all([d.getAll("projects"), d.getAll("items"), d.getAll("notes")]);
@@ -235,6 +229,8 @@ export async function brainContext(): Promise<string> {
   }
   const feed = await kvGet<GoogleFeed>("googleFeed");
   if (feed?.accounts.length) lines.push(`\n## Google (as of ${new Date(feed.at).toLocaleString()})\n${feedContext(feed)}`);
+  const slots = openSlots(await d.getAll("slots"));
+  if (slots.length) lines.push(`\n## Times SB suggested in My week, not decided yet\n${slots.map((s) => `- ${s.date} ${s.time}, ${s.minutes} min: ${s.title}`).join("\n")}`);
   const weather = await cachedWeather();
   if (weather && Date.now() - weather.at < 86400000) lines.push(`\n## ${weatherContext(weather)}`);
   return lines.join("\n");
@@ -343,6 +339,21 @@ export async function refreshHeads(again = false): Promise<boolean> {
   if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? "SB couldn't look ahead just now.");
   await kvSet("headsAsked", { day, at: Date.now(), ok: true });
   return ((await res.json()) as { ran: boolean }).ran;
+}
+
+/** Asks the server to suggest times for the week. It does so by itself only once a week, however often this is called. */
+export async function refreshWeek(again = false): Promise<boolean> {
+  const code = await passcode();
+  if (!again) {
+    const google = await kvGet<GoogleFeed>("googleFeed");
+    if (!code || !navigator.onLine || !google?.accounts.length || new Date().getHours() < 5) return false;
+    if (Date.now() - ((await kvGet<number>("weekAsked")) ?? 0) < 3600000) return false;
+  }
+  await kvSet("weekAsked", Date.now());
+  const res = await fetch("/api/week", { method: "POST", headers: { "content-type": "application/json", "x-sb-passcode": code }, body: JSON.stringify({ tz: Intl.DateTimeFormat().resolvedOptions().timeZone, again }) });
+  const data = await res.json().catch(() => null);
+  if (!res.ok) throw new Error(data?.error ?? "SB couldn't plan just now. Try again in a minute.");
+  return data.ran;
 }
 
 /** Saves something about the user, with any password or key taken out. */

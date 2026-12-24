@@ -8,7 +8,7 @@ import { Progress } from "./ui";
 const PLACES: ([Tab, string, IconName] | null)[] = [
   ["today", "Today", "star"],
   ["pages", "My pages", "bookmark"],
-  ["upcoming", "Upcoming", "calendar"],
+  ["upcoming", "My week", "calendar"],
   ["todos", "To-dos", "check"],
   ["someday", "Someday", "box"],
   null,

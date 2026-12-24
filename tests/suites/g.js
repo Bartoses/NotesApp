@@ -25,5 +25,5 @@ const rs=await Promise.all([...Array(60)].map((_,i)=>h('zz'+(10+i))));const n401
 ok('right phrase on new device blocked while locked',(await h('abcd')).status===423);ok('forged cookie blocked',(await h('abcd',{cookie:'sb_device='+'0'.repeat(64)})).status===423);
 await p.reload();await p.getByTitle('Settings').click();await p.getByText('New devices are locked out').waitFor();ok('signed-in device still works',true);
 await p.getByText('Allow new devices').click();await p.waitForTimeout(800);ok('unlock lets new device in',(await h('abcd')).status===200);
-const un=await Promise.all(['/api/google','/api/google/feed','/api/drive','/api/drive/folders'].map(u=>fetch(B+u)).concat(['/api/google/start','/api/drive/save','/api/devices','/api/ask','/api/process','/api/sync'].map(u=>fetch(B+u,{method:'POST',body:'{}'}))));ok('every route refuses without phrase',un.every(r=>r.status===401));
+const un=await Promise.all(['/api/google','/api/google/feed','/api/drive'].map(u=>fetch(B+u)).concat(['/api/google/start','/api/drive/save','/api/week','/api/devices','/api/ask','/api/process','/api/sync'].map(u=>fetch(B+u,{method:'POST',body:'{}'}))));ok('every route refuses without phrase',un.every(r=>r.status===401));
 ok('no page errors '+errs.join(),!errs.length);await b.close()})().catch(e=>{console.log('FAIL',e.message);process.exit(1)});
