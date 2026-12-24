@@ -25,6 +25,8 @@ export function Today({
   onOpenPerson,
   onAllNotes,
   onAllPeople,
+  updated,
+  onSeeUpdates,
   children,
 }: {
   items: Item[];
@@ -41,6 +43,8 @@ export function Today({
   onOpenPerson: (name: string) => void;
   onAllNotes: () => void;
   onAllPeople: () => void;
+  updated: number; // to-dos changed by a note since you last looked
+  onSeeUpdates: () => void;
   children?: ReactNode; // calendar and email
 }) {
   const [all, setAll] = useState(false);
@@ -64,6 +68,14 @@ export function Today({
     <div className="view">
       <h1>{hour < 5 ? "Still up" : hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening"}, Sean</h1>
       <p className="lead">{lead}</p>
+
+      {updated > 0 && (
+        <button className="updated" onClick={onSeeUpdates} type="button">
+          <Icon name="check" size={18} />
+          <span className="grow">{updated === 1 ? "1 to-do update" : `${updated} to-do updates`} from your notes</span>
+          <b>Check</b>
+        </button>
+      )}
 
       <Cards cards={cards} today={today} />
 

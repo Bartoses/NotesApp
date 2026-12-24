@@ -2,7 +2,9 @@
 import { googleCalendarUrl, icsFile, mailtoUrl } from "@/lib/calendar";
 import { db } from "@/lib/db";
 import { Icon } from "./icons";
-import type { Project, Suggestion } from "@/lib/types";
+import { waitingUpdates } from "@/lib/updates";
+import { Updates } from "./Updates";
+import type { Item, Project, Suggestion } from "@/lib/types";
 
 function when(s: Suggestion): string {
   if (!s.date) return "No date yet";
@@ -15,18 +17,24 @@ function when(s: Suggestion): string {
 
 export function Review({
   suggestions,
+  items,
   projects,
   reload,
+  onMsg,
   onOpenProject,
   onOpenNote,
 }: {
   suggestions: Suggestion[];
+  items: Item[];
   projects: Project[];
   reload: () => void;
+  onMsg: (m: string) => void;
   onOpenProject: (id: string) => void;
   onOpenNote: (id: string) => void;
 }) {
-  const pending = suggestions.filter((s) => s.status === "pending").sort((a, b) => (a.date ?? "9").localeCompare(b.date ?? "9"));
+  const pending = suggestions.filter((s) => s.status === "pending" && s.kind !== "todo_update").sort((a, b) => (a.date ?? "9").localeCompare(b.date ?? "9"));
+  const unsure = waitingUpdates(suggestions, items);
+  const made = suggestions.filter((s) => s.kind === "todo_update" && s.status === "approved" && s.createdAt > Date.now() - 7 * 86400000).sort((a, b) => b.createdAt - a.createdAt);
   const newProjects = projects.filter((p) => p.isNew);
 
   async function setStatus(s: Suggestion, status: Suggestion["status"]) {
@@ -49,8 +57,21 @@ export function Review({
   return (
     <div className="view">
       <h1>Review</h1>
-      <p className="muted small">SB never acts on its own. Approving opens a pre-filled event or email for you to confirm.</p>
-      {pending.length === 0 && newProjects.length === 0 && <p className="empty">All clear.</p>}
+      <p className="muted small">SB updates to-dos when you say so in a note. Events and emails always wait for you.</p>
+      {pending.length + newProjects.length + unsure.length + made.length === 0 && <p className="empty">All clear.</p>}
+      {unsure.length > 0 && (
+        <section>
+          <h2>Did you mean these?</h2>
+          <Updates list={unsure} reload={reload} onMsg={onMsg} onOpenNote={onOpenNote} />
+        </section>
+      )}
+      {made.length > 0 && (
+        <section>
+          <h2>Updated from your notes</h2>
+          <Updates list={made} reload={reload} onMsg={onMsg} onOpenNote={onOpenNote} />
+        </section>
+      )}
+      {pending.length > 0 && <h2>Events and emails</h2>}
       {pending.map((s) => (
         <div key={s.id} className="card suggestion">
           <div className="when">

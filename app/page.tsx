@@ -19,6 +19,7 @@ import type { Card } from "@/lib/cards";
 import type { GoogleFeed } from "@/lib/google";
 import { db, kvGet, kvSet } from "@/lib/db";
 import { syncNow } from "@/lib/sync";
+import { waitingUpdates, withPatch } from "@/lib/updates";
 import type { Area, Item } from "@/lib/types";
 
 export default function Home() {
@@ -177,7 +178,7 @@ export default function Home() {
 
   /** Changes a to-do and offers to undo it. */
   async function change(i: Item, patch: Partial<Item>, message: string) {
-    await (await db()).put("items", { ...i, ...patch });
+    await (await db()).put("items", withPatch(i, patch));
     reload();
     msg(message);
     setUndo(i);
@@ -192,7 +193,21 @@ export default function Home() {
   const goProject = (id: string) => nav({ tab: "projects", project: id, note: null, item: null });
   const goPerson = (name: string) => nav({ tab: "people", person: name, note: null, item: null });
 
-  const reviewCount = brain.suggestions.filter((s) => s.status === "pending").length + brain.projects.filter((p) => p.isNew).length;
+  // Changes SB made because of a note stay announced on Today until Review has been opened.
+  const [seen, setSeen] = useState<number | null>(null);
+  useEffect(() => {
+    kvGet<number>("updatesSeen").then((t) => setSeen(t ?? 0));
+  }, []);
+  const made = brain.suggestions.filter((s) => s.kind === "todo_update" && s.status === "approved");
+  const newest = Math.max(0, ...made.map((s) => s.createdAt));
+  useEffect(() => {
+    if (tab !== "review" || seen === null || newest <= seen) return;
+    setSeen(newest);
+    kvSet("updatesSeen", newest);
+  }, [tab, newest, seen]);
+  const updated = seen === null ? 0 : made.filter((s) => s.createdAt > Math.max(seen, Date.now() - 2 * 86400000)).length;
+
+  const reviewCount = waitingUpdates(brain.suggestions, brain.items).length + brain.suggestions.filter((s) => s.status === "pending" && s.kind !== "todo_update").length + brain.projects.filter((p) => p.isNew).length;
   const note = openNote ? brain.notes.find((n) => n.id === openNote) : null;
   const item = view.item ? brain.items.find((i) => i.id === view.item) : null;
   const overlay = Boolean(note || item);
@@ -291,6 +306,8 @@ export default function Home() {
               onOpenPerson={goPerson}
               onAllNotes={() => go("notes")}
               onAllPeople={() => go("people")}
+              updated={updated}
+              onSeeUpdates={() => go("review")}
           >
             {feed && <Schedule feed={feed} reload={reload} onMsg={msg} />}
           </Today>
@@ -301,7 +318,7 @@ export default function Home() {
         ) : tab === "people" ? (
           <People items={filtered.items} projects={brain.projects} selected={person} onSelect={(p) => (p ? nav({ person: p }) : back())} onToggle={toggle} onOpenItem={openItem} />
         ) : tab === "review" ? (
-          <Review suggestions={brain.suggestions} projects={brain.projects} reload={reload} onOpenProject={goProject} onOpenNote={setOpenNote} />
+          <Review suggestions={brain.suggestions} items={brain.items} onMsg={msg} projects={brain.projects} reload={reload} onOpenProject={goProject} onOpenNote={setOpenNote} />
         ) : tab === "ask" ? (
           <Ask online={online} />
         ) : (
@@ -320,7 +337,7 @@ export default function Home() {
       </main>
 
       {note && (
-        <NoteDetail note={note} items={brain.items} projects={brain.projects} onClose={back} onToggle={toggle} onOpenItem={openItem} onOpenProject={goProject} reload={reload} onMsg={msg} />
+        <NoteDetail note={note} suggestions={brain.suggestions} items={brain.items} projects={brain.projects} onClose={back} onToggle={toggle} onOpenItem={openItem} onOpenProject={goProject} reload={reload} onMsg={msg} />
       )}
 
       {item && (

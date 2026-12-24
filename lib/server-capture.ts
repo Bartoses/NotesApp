@@ -5,7 +5,8 @@ import { organize } from "./server-ai";
 import { decrypt, encrypt, keys } from "./server-crypto";
 import { query, same, sign } from "./server-db";
 import { local } from "./server-push";
-import type { Item, Note, Project } from "./types";
+import type { Item, Note, Project, Suggestion } from "./types";
+import { openList } from "./updates";
 
 const PER_DAY = 200; // limits AI spending if the key ever leaks
 const MAX_CHARS = 20000;
@@ -57,8 +58,9 @@ export async function capture(key: string, raw: string): Promise<Captured> {
   return "saved";
 }
 
-async function load<T>(kind: string): Promise<T[]> {
-  const rows = await query<{ key: string; payload: string }>("select key, payload from sb.records where key like $1 and not deleted", [`${kind}:%`]);
+async function load<T extends { id: string }>(kind: string, seqs?: Map<string, number>): Promise<T[]> {
+  const rows = await query<{ key: string; seq: string; payload: string }>("select key, seq, payload from sb.records where key like $1 and not deleted", [`${kind}:%`]);
+  for (const r of rows) seqs?.set(r.key, Number(r.seq));
   return rows.map((r) => JSON.parse(decrypt(r.payload, r.key)) as T);
 }
 
@@ -73,16 +75,21 @@ export async function organizeInbox(): Promise<void> {
     if (!row) return;
     const note = JSON.parse(decrypt(row.payload, `inbox:${row.id}`)) as Note;
     const records: [string, unknown][] = [];
+    const seqs = new Map<string, number>(); // versions we read, so a newer edit from a device is never overwritten
     try {
       const [projects, items] = await Promise.all([load<Project>("projects"), load<Item>("items")]);
+      const { open, refs } = openList(note, items, projects);
       const answer = await organize({
         text: note.body,
         today: local(row.tz, new Date(note.createdAt)).day,
         timezone: row.tz,
         projects: projects.map((p) => ({ name: p.name, area: p.area, description: p.description })),
         people: [...new Set(items.map((i) => i.person).filter((p): p is string => !!p))].sort(),
+        open,
       });
-      const plan = planNote(note, answer, projects, randomUUID);
+      // The AI takes a while, so look again at what's there now.
+      const known = { projects: await load<Project>("projects"), items: await load<Item>("items", seqs), suggestions: [], refs };
+      const plan = planNote(note, answer, known, randomUUID);
       for (const p of plan.projects) records.push([`projects:${p.id}`, p]);
       records.push([`notes:${note.id}`, plan.note]);
       for (const i of plan.items) records.push([`items:${i.id}`, i]);
@@ -93,9 +100,9 @@ export async function organizeInbox(): Promise<void> {
     }
     // More than one batch would not be saved as a unit, so let the phone handle such a note.
     if (!records.length || records.length > 200) records.splice(0, records.length, [`notes:${note.id}`, note]);
-    const changes = records.map(([key, value]) => ({ key, base: 0, deleted: false, payload: encrypt(JSON.stringify(value), key) }));
+    const changes = records.map(([key, value]) => ({ key, base: seqs.get(key) ?? 0, deleted: false, payload: encrypt(JSON.stringify(value), key) }));
     // Saved and removed from the inbox in one step: never lost, never doubled.
-    const [saved] = await query<{ data: { error?: string } }>(
+    const [saved] = await query<{ data: { error?: string; accepted?: { key: string; seq: number }[] } }>(
       `with held as materialized (select id from sb.inbox where id = $3 for update),
             saved as materialized (select public.sb_sync($1, 0, $2::jsonb) as data from held),
             gone as (delete from sb.inbox where id = $3 and exists (select 1 from saved where data->>'error' is null))
@@ -103,5 +110,16 @@ export async function organizeInbox(): Promise<void> {
       [keys().token, JSON.stringify(changes), row.id],
     );
     if (saved?.data.error) throw new Error(`Saving a Siri note failed: ${saved.data.error}`);
+    // A to-do edited on a device in that very moment wasn't changed: ask in Review instead of claiming it was.
+    const accepted = new Map((saved?.data.accepted ?? []).map((a) => [a.key, a.seq]));
+    const ask = saved
+      ? records.flatMap(([key, value]) => {
+          const s = value as Suggestion;
+          return key.startsWith("suggestions:") && s.kind === "todo_update" && s.status === "approved" && s.update?.change !== "same" && !accepted.has(`items:${s.update?.itemId}`)
+            ? [{ key, base: accepted.get(key) ?? 0, deleted: false, payload: encrypt(JSON.stringify({ ...s, status: "pending" }), key) }]
+            : [];
+        })
+      : [];
+    if (ask.length) await query("select public.sb_sync($1, 0, $2::jsonb)", [keys().token, JSON.stringify(ask)]);
   }
 }

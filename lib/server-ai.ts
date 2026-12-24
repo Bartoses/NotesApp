@@ -16,6 +16,10 @@ Rules:
 - Resolve relative dates ("next Tuesday", "in Jan") against today's date. Use null when no date is given; never invent one.
 - Priority: high = blocking, time-sensitive, or tied to revenue/leadership asks; low = someday ideas.
 - Suggestions: only propose a calendar event when the note names a meeting, deadline, or a time to do something, and an email draft only when the note says to send, ask or update someone. The user approves each one, so keep them few and specific.
+- The to-do list shows what already exists. When something in the note is the same task as one on the list, set "existing" to its ID. Only for the same task: a similar task, or a next step, is new and gets null. To-dos marked "from this note" come from an earlier version of this very note, so match those whenever they still apply.
+- When the user says something on the list is finished, sent, paid, answered or no longer needed, or should move to another day, put it in "updates" and not in "items". "put_off" means do it later ("push it to Monday"); "due" means the deadline itself changed. A person getting back to the user finishes the follow-up with that person.
+- Set "sure" to false when more than one to-do could be meant, when it is only partly done, planned, or a guess, or when the words are quoted from someone else (a pasted email or message). Never report an update the note doesn't state.
+- If the user says something is finished and it isn't on the list, don't create a to-do for it.
 - Text marked like "[... removed]" was a credential that was stripped. Ignore it. Never reproduce secrets.`;
 
 /** A problem with this particular note, worth showing to the user as is. */
@@ -35,6 +39,16 @@ export async function organize(body: ProcessRequest): Promise<ProcessedNote> {
     ...(body.chosen?.projects.length ? [`The user already filed this note under: ${body.chosen.projects.join(", ")}. Keep these projects; add others only if clearly needed.`] : []),
     ...(body.chosen?.area ? [`The user marked this note as ${body.chosen.area}.`] : []),
     `Known people: ${body.people.length ? body.people.join(", ") : "(none yet)"}`,
+    `To-do list:\n${
+      body.open?.length
+        ? body.open
+            .map((i) => {
+              const about = [i.fromThisNote && "from this note", i.closed && "already closed", i.project, i.person && `person: ${i.person}`, i.due && `due ${i.due}`].filter(Boolean).join("; ");
+              return `${i.id}: ${i.text.replace(/\s+/g, " ")}${about ? ` (${about})` : ""}`;
+            })
+            .join("\n")
+        : "(empty)"
+    }`,
   ].join("\n\n");
 
   const client = new Anthropic();

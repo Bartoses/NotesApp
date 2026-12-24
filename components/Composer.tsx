@@ -101,7 +101,7 @@ export function Composer({
           const text = e.target.value;
           setDraft((d) => ({ ...d, text }));
         }}
-        placeholder={dict.listening ? "Listening…" : "What's on your mind?"}
+        placeholder={dict.listening ? "Listening…" : "What's on your mind? You can also say what's done."}
         aria-label="Note"
         onKeyDown={(e) => {
           if ((e.metaKey || e.ctrlKey) && e.key === "Enter") save();

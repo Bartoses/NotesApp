@@ -18,6 +18,7 @@ export const ProcessedNoteSchema = z.object({
   items: z
     .array(
       z.object({
+        existing: z.string().nullable().describe("ID from the to-do list when that to-do already says the same thing, else null"),
         type: z.enum(["action", "follow_up", "idea", "decision", "question", "event", "reference"]),
         text: z.string().describe("Rewritten as a clear, self-contained line starting with a verb for actions"),
         project: z.string().nullable().describe("Project name from the projects list, or null"),
@@ -28,6 +29,17 @@ export const ProcessedNoteSchema = z.object({
       }),
     )
     .describe("Every actionable or notable thing in the note"),
+  updates: z
+    .array(
+      z.object({
+        id: z.string().describe("ID from the to-do list"),
+        change: z.enum(["done", "put_off", "due", "drop", "high_priority", "normal_priority"]),
+        date: z.string().nullable().describe("YYYY-MM-DD for put_off and due, else null"),
+        sure: z.boolean().describe("true only if the user clearly said it and exactly one to-do fits"),
+        quote: z.string().describe("Short verbatim fragment of the note that says it"),
+      }),
+    )
+    .describe("Changes the note reports to to-dos already on the list. Empty if none."),
   suggestions: z
     .array(
       z.object({
@@ -45,11 +57,23 @@ export const ProcessedNoteSchema = z.object({
 
 export type ProcessedNote = z.infer<typeof ProcessedNoteSchema>;
 
+/** A to-do the note may refer to. */
+export interface OpenItem {
+  id: string; // short, only for this request
+  text: string;
+  person?: string;
+  due?: string;
+  project?: string;
+  fromThisNote?: boolean;
+  closed?: boolean;
+}
+
 export interface ProcessRequest {
   text: string;
   today: string; // YYYY-MM-DD
   timezone: string;
   projects: { name: string; area: "work" | "personal"; description?: string }[];
   people: string[];
+  open?: OpenItem[];
   chosen?: { projects: string[]; area?: "work" | "personal" };
 }

@@ -1,13 +1,16 @@
 "use client";
 import { useState } from "react";
 import { deleteNote, MAX_ATTEMPTS, requeue, updateNoteBody } from "@/lib/brain";
-import type { Item, Note, Project } from "@/lib/types";
+import type { Item, Note, Project, Suggestion } from "@/lib/types";
+import { waitingUpdates } from "@/lib/updates";
+import { Updates } from "./Updates";
 import { Icon } from "./icons";
 import { ItemRow, ProjectChip } from "./ui";
 
 export function NoteDetail({
   note,
   items,
+  suggestions,
   projects,
   onClose,
   onToggle,
@@ -18,6 +21,7 @@ export function NoteDetail({
 }: {
   note: Note;
   items: Item[];
+  suggestions: Suggestion[];
   projects: Project[];
   onClose: () => void;
   onToggle: (i: Item) => void;
@@ -29,6 +33,8 @@ export function NoteDetail({
   const [editing, setEditing] = useState(false);
   const [body, setBody] = useState(note.body);
   const pmap = new Map(projects.map((p) => [p.id, p]));
+  const waiting = new Set(waitingUpdates(suggestions, items));
+  const updates = suggestions.filter((s) => s.noteId === note.id && s.kind === "todo_update" && (s.status === "approved" || waiting.has(s)));
   const mine = items.filter((i) => i.noteId === note.id);
 
   return (
@@ -93,6 +99,12 @@ export function NoteDetail({
         )}
         {note.secretsRemoved > 0 && <div className="card banner"><Icon name="lock" size={16} /> {note.secretsRemoved} secret(s) were removed from this note. Rotate them if they were real.</div>}
         {note.summary && <p className="summary">{note.summary}</p>}
+        {updates.length > 0 && (
+          <section>
+            <h3>Updated from this note</h3>
+            <Updates list={updates} reload={reload} onMsg={onMsg} />
+          </section>
+        )}
         {mine.length > 0 && (
           <section>
             <h3>Pulled from this note</h3>

@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { todayISO } from "@/lib/brain";
 import type { Item, Project } from "@/lib/types";
+import { putOff } from "@/lib/updates";
 import { Icon } from "./icons";
 import { TYPE_LABEL } from "./ui";
 
@@ -29,7 +30,7 @@ export function ItemSheet({
     const d = new Date();
     d.setDate(d.getDate() + days);
     const day = todayISO(d);
-    onChange({ later: day, due: item.due && item.due < day ? day : item.due }, `Back ${label}.`);
+    onChange(putOff(item, day), `Back ${label}.`);
   };
   const toMonday = (8 - new Date().getDay()) % 7 || 7;
 

@@ -39,6 +39,7 @@ export interface Item {
   due?: string | null; // YYYY-MM-DD
   later?: string | null; // put off: hidden from Focus until this day
   priority: Priority;
+  edited?: ("due" | "later" | "priority")[]; // set by the user, so organizing the note again keeps them
   status: ItemStatus;
   sourceQuote?: string;
   createdAt: number;
@@ -54,10 +55,20 @@ export interface Project {
   createdAt: number;
 }
 
+export interface TodoUpdate {
+  itemId: string;
+  change: "done" | "drop" | "put_off" | "due" | "high_priority" | "normal_priority" | "same";
+  date?: string | null;
+  patch: Partial<Item>;
+  before?: Partial<Item>; // what the patch replaced
+  extra?: Item; // for "same": the repeated to-do that wasn't added
+}
+
 export interface Suggestion {
   id: string;
   noteId: string;
-  kind: "calendar_event" | "email_draft";
+  kind: "calendar_event" | "email_draft" | "todo_update";
+  update?: TodoUpdate; // for todo_update; "approved" means it was made and can be undone
   title: string;
   details: string;
   date?: string | null; // YYYY-MM-DD

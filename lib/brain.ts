@@ -8,6 +8,7 @@ import type { Card, CardFeed } from "./cards";
 import { planNote } from "./plan";
 import { scrubSecrets } from "./secrets";
 import type { Area, Note } from "./types";
+import { apply, openList, revert } from "./updates";
 
 export const todayISO = (d = new Date()) => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -102,15 +103,17 @@ async function drain(onChange?: () => void): Promise<{ processed: number; error?
       onChange?.();
       try {
         const projects = await d.getAll("projects");
+        const { open, refs } = openList(note, await d.getAll("items"), projects);
         const res = await fetch("/api/process", {
           method: "POST",
           headers: { "content-type": "application/json", "x-sb-passcode": code },
           body: JSON.stringify({
             text: note.body,
-            today: todayISO(),
+            today: todayISO(new Date(note.updatedAt)), // "tomorrow" counts from when it was written, not from when it got online
             timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
             projects: projects.map((p) => ({ name: p.name, area: p.area, description: p.description })),
             people: await knownPeople(),
+            open,
             chosen: note.pinned && {
               projects: projects.filter((p) => note.pinned!.projects.includes(p.id)).map((p) => p.name),
               area: note.pinned.area,
@@ -119,7 +122,7 @@ async function drain(onChange?: () => void): Promise<{ processed: number; error?
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error ?? `HTTP ${res.status}`);
-        if (await applyProcessed(note.id, data as ProcessedNote, note.body)) processed++;
+        if (await applyProcessed(note.id, data as ProcessedNote, note.body, refs)) processed++;
       } catch (e) {
         lastError = e instanceof Error ? e.message : String(e);
         const fresh = await d.get("notes", note.id);
@@ -140,25 +143,20 @@ async function drain(onChange?: () => void): Promise<{ processed: number; error?
   return { processed, error: lastError };
 }
 
-async function applyProcessed(noteId: string, p: ProcessedNote, sentBody: string): Promise<boolean> {
+async function applyProcessed(noteId: string, p: ProcessedNote, sentBody: string, refs: Map<string, string>): Promise<boolean> {
   const d = await db();
   const tx = d.transaction(["notes", "items", "projects", "suggestions"], "readwrite");
   const note = await tx.objectStore("notes").get(noteId);
   if (!note) return false;
   if (note.body !== sentBody) return false; // edited meanwhile: the new text is still queued
 
-  const plan = planNote(note, p, await tx.objectStore("projects").getAll(), uid);
-  for (const proj of plan.projects) await tx.objectStore("projects").put(proj);
-
-  // Replace this note's previous open AI items (re-processing after an edit), keep done ones.
-  const old = await tx.objectStore("items").index("byNote").getAll(noteId);
-  const doneTexts = new Set(old.filter((i) => i.status !== "open").map((i) => i.text.toLowerCase()));
-  for (const it of old) if (it.status === "open") await tx.objectStore("items").delete(it.id);
-  for (const it of plan.items) if (!doneTexts.has(it.text.toLowerCase())) await tx.objectStore("items").put(it);
-
-  const oldSugs = (await tx.objectStore("suggestions").getAll()).filter((s) => s.noteId === noteId && s.status === "pending");
-  for (const s of oldSugs) await tx.objectStore("suggestions").delete(s.id);
-  for (const sug of plan.suggestions) await tx.objectStore("suggestions").put(sug);
+  const [projects, items, suggestions] = [await tx.objectStore("projects").getAll(), await tx.objectStore("items").getAll(), await tx.objectStore("suggestions").getAll()];
+  const plan = planNote(note, p, { projects, items, suggestions, refs }, uid);
+  for (const x of plan.projects) await tx.objectStore("projects").put(x);
+  for (const id of plan.removeItems) await tx.objectStore("items").delete(id);
+  for (const x of plan.items) await tx.objectStore("items").put(x);
+  for (const id of plan.removeSuggestions) await tx.objectStore("suggestions").delete(id);
+  for (const x of plan.suggestions) await tx.objectStore("suggestions").put(x);
 
   await tx.objectStore("notes").put(plan.note);
   await tx.done;
@@ -228,4 +226,31 @@ export async function refreshCards(maxAgeMs: number): Promise<Card[]> {
   }
   await kvSet("homeCards", next);
   return next.cards;
+}
+
+/** Answers a change SB wasn't sure about. Returns a short message. */
+export async function answerUpdate(id: string, yes: boolean): Promise<string> {
+  const tx = (await db()).transaction(["items", "suggestions"], "readwrite");
+  const s = await tx.objectStore("suggestions").get(id);
+  const item = s?.update && (await tx.objectStore("items").get(s.update.itemId));
+  if (!s || !item || s.status !== "pending") return "That to-do has already changed.";
+  if (yes) {
+    const r = apply(item, s);
+    await tx.objectStore("items").put(r.item);
+    await tx.objectStore("suggestions").put(r.suggestion);
+  } else await tx.objectStore("suggestions").put({ ...s, status: "rejected" });
+  await tx.done;
+  return yes ? "Updated." : "Left as it was.";
+}
+
+export async function undoUpdate(id: string): Promise<string> {
+  const tx = (await db()).transaction(["items", "suggestions"], "readwrite");
+  const s = await tx.objectStore("suggestions").get(id);
+  if (!s?.update || s.status !== "approved") return "Already undone.";
+  const item = await tx.objectStore("items").get(s.update.itemId);
+  if (s.update.extra) await tx.objectStore("items").put(s.update.extra);
+  else if (item) await tx.objectStore("items").put(revert(item, s.update));
+  await tx.objectStore("suggestions").put({ ...s, status: "rejected" });
+  await tx.done;
+  return s.update.extra ? "Added." : item ? "Undone." : "That to-do no longer exists.";
 }
