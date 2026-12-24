@@ -2,6 +2,7 @@
 // Client-side orchestration: save notes locally first, then organize them
 // with the AI whenever we're online. Works offline; the queue drains later.
 import { db, deviceId, kvGet, kvSet, uid } from "./db";
+import { weatherContext, type Weather } from "./weather";
 import type { ProcessedNote } from "./schema";
 import { feedContext, type GoogleFeed } from "./google";
 import type { Card, CardFeed } from "./cards";
@@ -188,6 +189,8 @@ export async function brainContext(): Promise<string> {
   }
   const feed = await kvGet<GoogleFeed>("googleFeed");
   if (feed?.accounts.length) lines.push(`\n## Google (as of ${new Date(feed.at).toLocaleString()})\n${feedContext(feed)}`);
+  const weather = await cachedWeather();
+  if (weather && Date.now() - weather.at < 86400000) lines.push(`\n## ${weatherContext(weather)}`);
   return lines.join("\n");
 }
 
@@ -227,6 +230,23 @@ export async function refreshCards(maxAgeMs: number): Promise<Card[]> {
   await kvSet("homeCards", next);
   return next.cards;
 }
+
+/** Snow and weather, kept on this device so it also shows offline. */
+export async function refreshWeather(maxAgeMs: number): Promise<Weather | null> {
+  const old = (await kvGet<{ weather: Weather | null; tried: number }>("weather")) ?? { weather: null, tried: 0 };
+  const code = await passcode();
+  if (!code || !navigator.onLine || Date.now() - old.tried < maxAgeMs) return old.weather;
+  const next = { ...old, tried: Date.now() };
+  try {
+    const res = await fetch("/api/weather", { headers: { "x-sb-passcode": code } });
+    if (res.ok) next.weather = (await res.json()) as Weather;
+  } catch {
+    /* keep the last good copy */
+  }
+  await kvSet("weather", next);
+  return next.weather;
+}
+export const cachedWeather = async () => (await kvGet<{ weather: Weather | null }>("weather"))?.weather ?? null;
 
 /** Answers a change SB wasn't sure about. Returns a short message. */
 export async function answerUpdate(id: string, yes: boolean): Promise<string> {

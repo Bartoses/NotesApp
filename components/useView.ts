@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
-export type Tab = "todos" | "notes" | "today" | "projects" | "people" | "review" | "ask" | "settings";
+export type Tab = "todos" | "notes" | "today" | "projects" | "people" | "review" | "ask" | "snow" | "settings";
 export interface View {
   tab: Tab;
   project: string | null;

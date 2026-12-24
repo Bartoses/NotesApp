@@ -13,15 +13,17 @@ import { People } from "@/components/People";
 import { Projects } from "@/components/Projects";
 import { Review } from "@/components/Review";
 import { Settings } from "@/components/Settings";
+import { Snow } from "@/components/Snow";
 import { Today } from "@/components/Today";
 import { Schedule } from "@/components/Schedule";
-import { cachedCards, drainQueue, passcode, refreshCards, refreshGoogle } from "@/lib/brain";
+import { cachedCards, cachedWeather, drainQueue, passcode, refreshCards, refreshGoogle, refreshWeather } from "@/lib/brain";
 import type { Card } from "@/lib/cards";
 import type { GoogleFeed } from "@/lib/google";
 import { db, kvGet, kvSet } from "@/lib/db";
 import { syncNow } from "@/lib/sync";
 import { waitingUpdates, withPatch } from "@/lib/updates";
 import type { Area, Item } from "@/lib/types";
+import type { Weather } from "@/lib/weather";
 
 export default function Home() {
   const brain = useBrain();
@@ -103,6 +105,12 @@ export default function Home() {
     cachedCards().then((c) => setCards((cur) => (cur.length ? cur : c))); // the saved copy shows at once
   }, []);
 
+  const [weather, setWeather] = useState<Weather | null>(null);
+  const snow = useCallback(async (maxAge = 30 * 60000) => setWeather(await refreshWeather(maxAge)), []);
+  useEffect(() => {
+    cachedWeather().then((w) => setWeather((cur) => cur ?? w));
+  }, []);
+
   // Returning from Google's sign-in page.
   useEffect(() => {
     const r = new URLSearchParams(location.search).get("google");
@@ -136,6 +144,7 @@ export default function Home() {
     // Sync first so new notes are matched against projects made on other devices.
     const tick = async () => {
       void pages();
+      void snow();
       await sync();
       await drain();
       await sync();
@@ -153,7 +162,7 @@ export default function Home() {
       document.removeEventListener("visibilitychange", on);
       clearInterval(t);
     };
-  }, [drain, sync, google, pages]);
+  }, [drain, sync, google, pages, snow]);
 
   // Upload local edits shortly after they happen.
   useEffect(() => {
@@ -230,7 +239,7 @@ export default function Home() {
     nav({ tab: t, project: null, person: null, note: null, item: null, compose: false });
   };
   const browsing = tab === "todos" || tab === "projects" || tab === "people" || tab === "notes";
-  const isOn = (t: Tab) => tab === t || (t === "todos" && browsing);
+  const isOn = (t: Tab) => tab === t || (t === "todos" && browsing) || (t === "today" && tab === "snow");
   const tabButton = (t: (typeof tabs)[number]) => (
     <button key={t.id} className={isOn(t.id) ? "active" : ""} aria-current={isOn(t.id) ? "page" : undefined} onClick={() => go(t.id)} type="button">
       <Icon name={t.icon} />
@@ -298,6 +307,8 @@ export default function Home() {
               projects={brain.projects}
               feed={feed}
               cards={area === "all" ? cards : cards.filter((c) => c.area === area)}
+              weather={area === "work" ? null : weather}
+              onSnow={() => nav({ tab: "snow" })}
               draftText={draft.text.trim()}
               onWrite={() => nav({ compose: true })}
               onToggle={toggle}
@@ -322,6 +333,8 @@ export default function Home() {
           <People items={filtered.items} projects={brain.projects} selected={person} onSelect={(p) => (p ? nav({ person: p }) : back())} onToggle={toggle} onOpenItem={openItem} />
         ) : tab === "review" ? (
           <Review suggestions={brain.suggestions} items={brain.items} onMsg={msg} projects={brain.projects} reload={reload} onOpenProject={goProject} onOpenNote={setOpenNote} />
+        ) : tab === "snow" ? (
+          <Snow weather={weather} onBack={back} />
         ) : tab === "ask" ? (
           <Ask online={online} />
         ) : (
@@ -331,6 +344,7 @@ export default function Home() {
               passcode().then((c) => setNeedsCode(!c));
               sync().then(drain).then(() => google(0));
               void pages(0);
+              void snow(0);
             }}
             onMsg={msg}
             syncError={syncError}

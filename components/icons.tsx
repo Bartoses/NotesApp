@@ -18,6 +18,7 @@ const PATHS = {
   bookmark: "M7 4h10a1 1 0 0 1 1 1v15l-6-4-6 4V5a1 1 0 0 1 1-1z",
   lock: "M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3",
   flag: "M6 21V4h11l-2 4 2 4H6",
+  snow: "M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9M9.5 4.5L12 7l2.5-2.5M9.5 19.5L12 17l2.5 2.5",
   note: "M6 4h9l4 4v12H6zM9 12h7M9 16h5",
 } as const;
 export type IconName = keyof typeof PATHS;

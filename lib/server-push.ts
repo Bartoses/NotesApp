@@ -8,6 +8,8 @@ import { query, sign } from "./server-db";
 import { feed, googleConfigured } from "./server-google";
 import type { GoogleEvent } from "./google";
 import type { Item } from "./types";
+import { getWeather } from "./server-weather";
+import { weatherLine } from "./weather";
 
 export const BRIEF_HOUR = 7;
 
@@ -75,6 +77,8 @@ export async function brief(tz: string, withCards: boolean, now = new Date()): P
     const next = today.find((e) => !e.allDay);
     if (next) lines.push(`First up, ${new Date(next.start).toLocaleTimeString("en-US", { timeZone: tz, hour: "numeric", minute: "2-digit" })}: ${next.title}`);
   }
+  const snow = await getWeather().then((w) => weatherLine(w, now), () => null);
+  if (snow) lines.push(snow.text);
   const cards: Card[] = withCards && cardsConfigured ? await fetchCards().catch(() => []) : [];
   const top = cards.find((c) => c.urgent); // already sorted, most urgent first
   if (top) {

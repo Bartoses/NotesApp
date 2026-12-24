@@ -5,6 +5,7 @@ import type { Card } from "@/lib/cards";
 import { focusList, headline } from "@/lib/focus";
 import { onDay, timeOf, type GoogleFeed } from "@/lib/google";
 import type { Item, Note, Project } from "@/lib/types";
+import { weatherLine, type Weather } from "@/lib/weather";
 import { Cards } from "./Cards";
 import { Icon } from "./icons";
 import { NoteRow } from "./Notes";
@@ -19,6 +20,8 @@ export function Today({
   projects,
   feed,
   cards,
+  weather,
+  onSnow,
   draftText,
   onWrite,
   onToggle,
@@ -38,6 +41,8 @@ export function Today({
   projects: Project[];
   feed: GoogleFeed | null;
   cards: Card[];
+  weather: Weather | null;
+  onSnow: () => void;
   draftText: string;
   onWrite: () => void;
   onToggle: (i: Item) => void;
@@ -64,6 +69,7 @@ export function Today({
   const now = Date.now();
   const hour = new Date().getHours();
 
+  const snow = weather && now - weather.at < 18 * 3600000 ? weatherLine(weather) : null;
   const focus = focusList(items, today);
   const next = feed?.events.find((e) => !e.allDay && onDay(e, today) && Date.parse(e.end) > now);
   const people = new Map<string, number>();
@@ -112,6 +118,17 @@ export function Today({
           </span>
           <Icon name="next" size={18} />
         </a>
+      )}
+
+      {weather && (
+        <button className="next-event weather" onClick={onSnow} type="button">
+          <Icon name="snow" />
+          <span className="grow">
+            <span className="muted small">{snow ? snow.when : "Snow"}</span>
+            <b>{snow?.text ?? "See the forecast"}</b>
+          </span>
+          <Icon name="next" size={18} />
+        </button>
       )}
 
       {feed?.errors.map((e) => (
