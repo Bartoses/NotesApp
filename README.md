@@ -24,6 +24,8 @@ suggests calendar events and emails that you approve.
   (`lib/live.ts`); tap to keep or remove. The AI finalizes after saving and never drops what was picked by hand.
 - **Siri notes**: an iPhone shortcut posts dictated text to `/api/capture` with a key that can only add notes
   (Settings creates it). The note is stored first, then organized on the server.
+- **My pages**: one-line cards from other pages, read by the server from a mailbox (`HOME_CARDS_URL`, `HOME_CARDS_ANON_KEY`).
+  Cards are validated in `lib/cards.ts`, cached per device, and never synced, backed up or sent to the AI.
 - **Morning brief**: web push at 7am local time (hourly Vercel cron, needs `CRON_SECRET`).
 - **Google**: read-only Calendar (14 days) and Gmail (primary inbox, 7 days) for several accounts.
   Refresh tokens are stored encrypted.

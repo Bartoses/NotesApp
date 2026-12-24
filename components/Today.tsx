@@ -1,9 +1,11 @@
 "use client";
 import { useState } from "react";
 import { todayISO } from "@/lib/brain";
+import { splitCards, type Card } from "@/lib/cards";
 import { focusList, headline } from "@/lib/focus";
 import { onDay, timeOf, type GoogleFeed } from "@/lib/google";
 import type { Item, Note, Project } from "@/lib/types";
+import { Cards } from "./Cards";
 import { Icon } from "./icons";
 import { NoteRow } from "./Notes";
 import { ItemRow } from "./ui";
@@ -13,6 +15,7 @@ export function Today({
   notes,
   projects,
   feed,
+  cards,
   draftText,
   onWrite,
   onToggle,
@@ -27,6 +30,7 @@ export function Today({
   notes: Note[];
   projects: Project[];
   feed: GoogleFeed | null;
+  cards: Card[];
   draftText: string;
   onWrite: () => void;
   onToggle: (i: Item) => void;
@@ -47,10 +51,11 @@ export function Today({
   const next = feed?.events.find((e) => !e.allDay && onDay(e, today) && Date.parse(e.end) > now);
   const people = new Map<string, number>();
   for (const i of items) if (i.status === "open" && i.type === "follow_up" && i.person) people.set(i.person, (people.get(i.person) ?? 0) + 1);
+  const pages = splitCards(cards);
   const waiting = [...people].sort((a, b) => b[1] - a[1]);
 
   const lead = [
-    headline(focus, today),
+    headline(focus, today, cards),
     next && Date.parse(next.start) > now ? `You're free until ${timeOf(next)}.` : "",
   ].join(" ");
 
@@ -81,6 +86,8 @@ export function Today({
           <Icon name="next" size={18} />
         </a>
       )}
+
+      <Cards title="Do next" cards={pages.next} today={today} />
 
       {focus.length > 0 && (
         <section>
@@ -119,6 +126,8 @@ export function Today({
           </div>
         </section>
       )}
+
+      <Cards title="My pages" cards={pages.rest} today={today} />
 
       {notes.length > 0 && (
         <section>

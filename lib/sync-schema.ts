@@ -30,6 +30,7 @@ create table if not exists sb.capture_key (
 create table if not exists sb.inbox (id text primary key, payload text not null, device text not null, tz text not null, leased_until timestamptz);
 -- Devices that want the 7am brief; payload is encrypted.
 create table if not exists sb.push (id text primary key, payload text not null, tz text not null, last_day text);
+alter table sb.push add column if not exists cards boolean not null default false; -- may the brief mention a page card?
 -- Connected Google accounts; payload is encrypted.
 create table if not exists sb.google_accounts (
   email text primary key,

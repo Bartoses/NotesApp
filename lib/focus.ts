@@ -1,3 +1,4 @@
+import type { Card } from "./cards";
 import type { Item } from "./types";
 
 const PRIO = { high: 0, medium: 1, low: 2 } as const;
@@ -12,9 +13,11 @@ export function focusList(items: Item[], today: string): Item[] {
 }
 
 /** One calm line about the day; never a big scary number of "important" things. */
-export function headline(focus: Item[], today: string): string {
-  const due = focus.filter((i) => i.due && i.due <= today).length;
+export function headline(focus: Item[], today: string, cards: Card[] = []): string {
+  const urgent = cards.filter((c) => c.urgent);
+  const due = [...focus, ...urgent].filter((i) => i.due && i.due <= today).length;
   if (due) return `${due} ${due === 1 ? "thing is" : "things are"} due.`;
+  if (urgent.length) return `${urgent.length === 1 ? "One of your pages needs" : `${urgent.length} of your pages need`} attention.`;
   if (!focus.length) return "You're all clear.";
   return focus[0].priority === "high" ? "Nothing due today. Here's what matters most." : "Nothing urgent today.";
 }

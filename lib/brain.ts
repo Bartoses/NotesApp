@@ -4,6 +4,7 @@
 import { db, deviceId, kvGet, kvSet, uid } from "./db";
 import type { ProcessedNote } from "./schema";
 import { feedContext, type GoogleFeed } from "./google";
+import type { Card, CardFeed } from "./cards";
 import { planNote } from "./plan";
 import { scrubSecrets } from "./secrets";
 import type { Area, Note } from "./types";
@@ -208,4 +209,23 @@ export async function refreshGoogle(maxAgeMs: number): Promise<GoogleFeed | null
   } catch {
     return old;
   }
+}
+
+type CachedCards = CardFeed & { tried: number };
+export const cachedCards = async (): Promise<Card[]> => (await kvGet<CachedCards>("homeCards"))?.cards ?? [];
+
+/** Fetches the cards for the user's other pages. Kept on this device only: never synced, backed up or sent to the AI. */
+export async function refreshCards(maxAgeMs: number): Promise<Card[]> {
+  const old = (await kvGet<CachedCards>("homeCards")) ?? { on: false, cards: [], tried: 0 };
+  const code = await passcode();
+  if (!code || !navigator.onLine || Date.now() - old.tried < maxAgeMs) return old.cards;
+  let next: CachedCards = { ...old, tried: Date.now() }; // failed tries count too, so a broken mailbox isn't asked every minute
+  try {
+    const res = await fetch("/api/cards", { headers: { "x-sb-passcode": code } });
+    if (res.ok) next = { ...((await res.json()) as CardFeed), tried: next.tried };
+  } catch {
+    /* keep the last good copy */
+  }
+  await kvSet("homeCards", next);
+  return next.cards;
 }

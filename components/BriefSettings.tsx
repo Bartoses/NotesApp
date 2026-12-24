@@ -8,6 +8,7 @@ type State = "loading" | "off" | "on" | "install" | "unsupported" | "blocked";
 export function BriefSettings({ onMsg }: { onMsg: (m: string) => void }) {
   const [state, setState] = useState<State>("loading");
   const [busy, setBusy] = useState(false);
+  const [cards, setCards] = useState<boolean | null>(null); // null hides the switch
 
   useEffect(() => {
     (async () => {
@@ -25,6 +26,17 @@ export function BriefSettings({ onMsg }: { onMsg: (m: string) => void }) {
     if (!r.ok) throw new Error(j.error);
     return j;
   }
+
+  async function pageCards(on?: boolean) {
+    const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
+    if (!sub) return;
+    const j = await call("PATCH", { endpoint: sub.endpoint, cards: on });
+    setCards(j.available ? j.cards : null);
+  }
+  useEffect(() => {
+    if (state === "on") pageCards().catch(() => {});
+    else setCards(null);
+  }, [state]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function turnOn() {
     // Must come first: iPhones only allow the question straight after a tap.
@@ -60,6 +72,15 @@ export function BriefSettings({ onMsg }: { onMsg: (m: string) => void }) {
     <section className="card form">
       <h3>Morning brief</h3>
       <p className="muted small">A notification at 7am with your top 3 and who you&apos;re waiting on, plus your first meeting once Google is connected. It can show on your lock screen.</p>
+      {state === "on" && cards !== null && (
+        <label className="switch">
+          <span className="grow">
+            Include my most urgent page
+            <span className="muted small">Personal pages can show on your lock screen.</span>
+          </span>
+          <input type="checkbox" role="switch" checked={cards} disabled={busy} onChange={(e) => run(pageCards.bind(null, e.target.checked))()} />
+        </label>
+      )}
       {state === "on" && (
         <button onClick={run(turnOff)} disabled={busy} type="button">
           Turn off on this device

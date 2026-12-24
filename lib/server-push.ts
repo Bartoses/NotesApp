@@ -1,6 +1,8 @@
 import { createECDH } from "node:crypto";
 import { sendNotification, type PushSubscription } from "web-push";
+import { asOf, dueLabel, type Card } from "./cards";
 import { focusList, headline } from "./focus";
+import { cardsConfigured, fetchCards } from "./server-cards";
 import { decrypt, encrypt } from "./server-crypto";
 import { query, sign } from "./server-db";
 import { feed, googleConfigured } from "./server-google";
@@ -41,6 +43,12 @@ export async function unsubscribe(endpoint: string) {
   await query("delete from sb.push where id = $1", [id(endpoint)]);
 }
 
+/** Whether this device's brief may mention a page card. Pass a value to change it. */
+export async function briefCards(endpoint: string, on?: boolean): Promise<boolean> {
+  const rows = await query<{ cards: boolean }>("update sb.push set cards = coalesce($2::boolean, cards) where id = $1 returning cards", [id(endpoint), on ?? null]);
+  return rows[0]?.cards ?? false;
+}
+
 export function local(tz: string, now: Date) {
   const p = Object.fromEntries(
     new Intl.DateTimeFormat("en-CA", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" })
@@ -51,7 +59,7 @@ export function local(tz: string, now: Date) {
   return { day: `${p.year}-${p.month}-${p.day}`, hour: Number(p.hour), midnight: new Date(now.getTime() - sinceMidnight) };
 }
 
-export async function brief(tz: string, now = new Date()): Promise<{ title: string; body: string }> {
+export async function brief(tz: string, withCards: boolean, now = new Date()): Promise<{ title: string; body: string }> {
   const { day, midnight } = local(tz, now);
   const rows = await query<{ key: string; payload: string }>("select key, payload from sb.records where key like 'items:%' and not deleted");
   const items = rows.map((r) => JSON.parse(decrypt(r.payload, r.key)) as Item);
@@ -66,11 +74,17 @@ export async function brief(tz: string, now = new Date()): Promise<{ title: stri
     const next = today.find((e) => !e.allDay);
     if (next) lines.push(`First up, ${new Date(next.start).toLocaleTimeString("en-US", { timeZone: tz, hour: "numeric", minute: "2-digit" })}: ${next.title}`);
   }
+  const cards: Card[] = withCards && cardsConfigured ? await fetchCards().catch(() => []) : [];
+  const top = cards.find((c) => c.urgent); // already sorted, most urgent first
+  if (top) {
+    const extra = [top.due && dueLabel(top.due, day).toLowerCase(), asOf(top, now.getTime(), tz)].filter(Boolean).join(", ");
+    lines.push(`Do next: ${top.title}${top.detail ? `, ${top.detail}` : ""}${extra ? ` (${extra})` : ""}`);
+  }
   for (const i of focus.slice(0, 3)) lines.push(`• ${i.text}${i.due && i.due < day ? " (overdue)" : ""}`);
   const waiting = new Set(items.filter((i) => i.status === "open" && i.type === "follow_up" && i.person).map((i) => i.person));
   if (waiting.size) lines.push(`Waiting on: ${[...waiting].slice(0, 4).join(", ")}`);
   return {
-    title: `Good morning. ${headline(focus, day)}`,
+    title: `Good morning. ${headline(focus, day, cards)}`,
     body: lines.join("\n") || "Capture something on your mind to get started.",
   };
 }
@@ -79,6 +93,7 @@ interface Row {
   id: string;
   payload: string;
   tz: string;
+  cards: boolean;
 }
 async function send(row: Row, message: { title: string; body: string }) {
   const sub = JSON.parse(decrypt(row.payload, `push:${row.id}`)) as PushSubscription;
@@ -96,16 +111,16 @@ async function send(row: Row, message: { title: string; body: string }) {
 /** Runs hourly; sends to each device once, when it is 7am where that device is. */
 export async function sendBriefs(now = new Date()): Promise<number> {
   let sent = 0;
-  for (const row of await query<Row>("select id, payload, tz from sb.push")) {
+  for (const row of await query<Row>("select id, payload, tz, cards from sb.push")) {
     const { day, hour } = local(row.tz, now);
     if (hour !== BRIEF_HOUR) continue;
     const claimed = await query("update sb.push set last_day = $2 where id = $1 and last_day is distinct from $2 returning id", [row.id, day]);
-    if (claimed.length && (await send(row, await brief(row.tz, now)))) sent++;
+    if (claimed.length && (await send(row, await brief(row.tz, row.cards, now)))) sent++;
   }
   return sent;
 }
 
 export async function sendTest(endpoint: string): Promise<boolean> {
-  const [row] = await query<Row>("select id, payload, tz from sb.push where id = $1", [id(endpoint)]);
-  return row ? send(row, await brief(row.tz)) : false;
+  const [row] = await query<Row>("select id, payload, tz, cards from sb.push where id = $1", [id(endpoint)]);
+  return row ? send(row, await brief(row.tz, row.cards)) : false;
 }

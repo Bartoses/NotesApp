@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { applyTheme, currentTheme, type Theme } from "@/lib/theme";
 import { SiriSettings } from "./SiriSettings";
 import { BriefSettings } from "./BriefSettings";
+import { PagesSettings } from "./PagesSettings";
 import { GoogleSettings } from "./GoogleSettings";
 import { createNote } from "@/lib/brain";
 import { exportAll, importAll, kvGet, kvSet } from "@/lib/db";
@@ -114,6 +115,8 @@ export function Settings({ reload, onMsg, syncError, onGoogle }: { reload: () =>
       </section>
 
       <GoogleSettings key={ready} onChange={onGoogle} />
+
+      <PagesSettings key={`pages${ready}`} onMsg={onMsg} />
 
       <section className="card form">
         <h3>Import from Apple Notes</h3>

@@ -12,7 +12,8 @@ import { Review } from "@/components/Review";
 import { Settings } from "@/components/Settings";
 import { Today } from "@/components/Today";
 import { Schedule } from "@/components/Schedule";
-import { drainQueue, passcode, refreshGoogle } from "@/lib/brain";
+import { cachedCards, drainQueue, passcode, refreshCards, refreshGoogle } from "@/lib/brain";
+import type { Card } from "@/lib/cards";
 import type { GoogleFeed } from "@/lib/google";
 import { db, kvGet, kvSet } from "@/lib/db";
 import { syncNow } from "@/lib/sync";
@@ -89,6 +90,12 @@ export default function Home() {
   const [feed, setFeed] = useState<GoogleFeed | null>(null);
   const google = useCallback(async (maxAge = 5 * 60000) => setFeed(await refreshGoogle(maxAge)), []);
 
+  const [cards, setCards] = useState<Card[]>([]);
+  const pages = useCallback(async (maxAge = 5 * 60000) => setCards(await refreshCards(maxAge)), []);
+  useEffect(() => {
+    cachedCards().then((c) => setCards((cur) => (cur.length ? cur : c))); // the saved copy shows at once
+  }, []);
+
   // Returning from Google's sign-in page.
   useEffect(() => {
     const r = new URLSearchParams(location.search).get("google");
@@ -121,6 +128,7 @@ export default function Home() {
     passcode().then((c) => setNeedsCode(!c));
     // Sync first so new notes are matched against projects made on other devices.
     const tick = async () => {
+      void pages();
       await sync();
       await drain();
       await sync();
@@ -138,7 +146,7 @@ export default function Home() {
       document.removeEventListener("visibilitychange", on);
       clearInterval(t);
     };
-  }, [drain, sync, google]);
+  }, [drain, sync, google, pages]);
 
   // Upload local edits shortly after they happen.
   useEffect(() => {
@@ -252,6 +260,7 @@ export default function Home() {
               notes={filtered.notes}
               projects={brain.projects}
               feed={feed}
+              cards={area === "all" ? cards : cards.filter((c) => c.area === area)}
               draftText={draft.text.trim()}
               onWrite={() => setComposing(true)}
               onToggle={toggle}
@@ -280,6 +289,7 @@ export default function Home() {
               reload();
               passcode().then((c) => setNeedsCode(!c));
               sync().then(drain).then(() => google(0));
+              void pages(0);
             }}
             onMsg={msg}
             syncError={syncError}

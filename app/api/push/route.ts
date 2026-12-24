@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { checkPasscode } from "@/lib/server-auth";
-import { publicKey, sendTest, subscribe, unsubscribe, validEndpoint } from "@/lib/server-push";
+import { cardsConfigured } from "@/lib/server-cards";
+import { briefCards, publicKey, sendTest, subscribe, unsubscribe, validEndpoint } from "@/lib/server-push";
 
 export const maxDuration = 60;
 const bad = (error: string) => NextResponse.json({ error }, { status: 400 });
@@ -24,6 +25,14 @@ export async function POST(req: Request) {
     throw e;
   }
   return NextResponse.json({ ok: await sendTest(subscription.endpoint) });
+}
+
+/** Reads, or with "cards" changes, whether this device's brief may mention a page card. */
+export async function PATCH(req: Request) {
+  const denied = await checkPasscode(req);
+  if (denied) return denied;
+  const { endpoint, cards } = await req.json();
+  return NextResponse.json({ available: cardsConfigured, cards: await briefCards(String(endpoint), typeof cards === "boolean" ? cards : undefined) });
 }
 
 export async function DELETE(req: Request) {
