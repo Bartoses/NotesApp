@@ -521,3 +521,6 @@ h1 .ring { margin-right: 6px; vertical-align: -2px; }
 .focus section h2 { margin: 18px 0 0; }
 .home-aside > .pages:first-child .row-between { min-height: 32px; }
 .home-aside > .pages:first-child .row-between > * { margin-top: 0; }
+/* Phones: room to tap, and no labels running together */
+button.small { min-height: 40px; padding: 7px 14px; }
+.snow-week > * { min-width: 0; padding: 0 3px; line-height: 1.25; }
