@@ -39,7 +39,7 @@ lane() {
 if [ $# -gt 0 ]; then lane 5 "$@"; else
   lane 5 sync talk cards simple safety off & a=$!
   lane 6 heads nav prio siri export things & b=$!
-  lane 7 mobile sort ui2 g snow menu home & c=$!
+  lane 7 drive mobile sort ui2 g snow menu home & c=$!
   wait $a $b $c
 fi
 [ ! -s "$WORK/failed" ] && echo "All passed." || { echo "Failed: $(tr '\n' ' ' <"$WORK/failed")"; exit 1; }

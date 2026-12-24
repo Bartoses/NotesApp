@@ -5,6 +5,7 @@ import { SiriSettings } from "./SiriSettings";
 import { BriefSettings } from "./BriefSettings";
 import { PagesSettings } from "./PagesSettings";
 import { WorkSettings } from "./WorkSettings";
+import { DriveSettings } from "./DriveSettings";
 import { GoogleSettings } from "./GoogleSettings";
 import { createNote } from "@/lib/brain";
 import { exportAll, importAll, readBackup, kvGet, kvSet } from "@/lib/db";
@@ -124,6 +125,7 @@ export function Settings({ reload, onMsg, syncError, onGoogle, toCursor, onAbout
       </section>
 
       <GoogleSettings key={ready} onChange={onGoogle} />
+      <DriveSettings key={`drive-${ready}`} />
 
       <PagesSettings key={`pages${ready}`} onMsg={onMsg} />
 

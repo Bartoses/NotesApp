@@ -42,6 +42,17 @@ http.createServer((req, res) => {
       res.writeHead(200,{'content-type':'text/event-stream'}); const ev=(t,d)=>res.write('event: '+t+'\ndata: '+JSON.stringify({type:t,...d})+'\n\n'); ev('message_start',{message:{id:'m',type:'message',role:'assistant',model:j.model,content:[],stop_reason:null,usage:{input_tokens:1,output_tokens:1}}}); ev('content_block_start',{index:0,content_block:{type:'text',text:''}}); ev('content_block_delta',{index:0,delta:{type:'text_delta',text:JSON.stringify(r)}}); ev('content_block_stop',{index:0}); ev('message_delta',{delta:{stop_reason:'end_turn'},usage:{output_tokens:20}}); ev('message_stop',{}); return res.end();
     }
     fs.writeFileSync(__dirname + '/last-request.json', JSON.stringify({ url: req.url, headers: req.headers, body: j }, null, 2));
+    // Ask with Drive: the question says which tools to use, in order, e.g. "tools: [["search_files",{"query":"cabin"}]]".
+    if (j.stream && j.tools && !(j.output_config||{}).format) {
+      const qi = j.messages.findLastIndex(m => m.role === 'user' && typeof m.content === 'string'), plan = (j.messages[qi].content.match(/tools: (\[\[.*\]\])/)||[])[1], round = (j.messages.length - 1 - qi) / 2, step = plan && JSON.parse(plan)[round];
+      if (plan) {
+        res.writeHead(200, { 'content-type': 'text/event-stream' }); const ev = (t, d) => res.write('event: '+t+'\ndata: '+JSON.stringify({ type: t, ...d })+'\n\n');
+        ev('message_start', { message: { id: 'm', type: 'message', role: 'assistant', model: j.model, content: [], stop_reason: null, usage: { input_tokens: 1, output_tokens: 1 } } });
+        if (step) { ev('content_block_start', { index: 0, content_block: { type: 'tool_use', id: 'tu'+round, name: step[0], input: {} } }); ev('content_block_delta', { index: 0, delta: { type: 'input_json_delta', partial_json: JSON.stringify(step[1]) } }); }
+        else { ev('content_block_start', { index: 0, content_block: { type: 'text', text: '' } }); ev('content_block_delta', { index: 0, delta: { type: 'text_delta', text: 'The deposit is **$300**, due January 5.\n\n- It comes from the cabin contract.' } }); }
+        ev('content_block_stop', { index: 0 }); ev('message_delta', { delta: { stop_reason: step ? 'tool_use' : 'end_turn' }, usage: { output_tokens: 20 } }); ev('message_stop', {}); return res.end();
+      }
+    }
     if (j.stream && !(j.output_config||{}).format) {
       res.writeHead(200, { 'content-type': 'text/event-stream' });
       const ev = (t, d) => res.write(`event: ${t}\ndata: ${JSON.stringify({ type: t, ...d })}\n\n`);

@@ -32,9 +32,9 @@ export function GoogleSettings({ onChange }: { onChange: () => void }) {
 
   return (
     <section className="card form">
-      <h3>Google Calendar & Gmail</h3>
+      <h3>Google</h3>
       <p className="muted small">
-        Read-only: SB can see your schedule and the last week of your main inbox, but can&apos;t change or send anything. Event details and short email previews are sent to the AI when you use Ask.
+        Calendar and Gmail are read-only: SB can see your schedule and the last week of your main inbox, but can&apos;t change or send anything. Event details and short email previews are sent to the AI when you use Ask.
       </p>
       {s?.accounts.map((a) => (
         <div key={a.email} className="row-between">
@@ -69,7 +69,7 @@ export function GoogleSettings({ onChange }: { onChange: () => void }) {
         })}
         type="button"
       >
-        {s?.accounts.length ? "Connect another Google account" : "Connect Google"}
+        {s?.accounts.length ? "Connect Google again, or another account" : "Connect Google"}
       </button>
       {err && <div className="small danger">{err}</div>}
     </section>

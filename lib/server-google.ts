@@ -3,10 +3,12 @@ import { query, same, sign } from "./server-db";
 import { scrubSecrets } from "./secrets";
 import { saysOff, type GoogleEmail, type GoogleEvent, type GoogleFeed } from "./google";
 
-// Read-only by design: SB can look at the calendar and inbox but cannot change or send anything.
+// Calendar, Gmail and Drive are read-only. The one exception, drive.file, reaches only files SB made itself.
 const CAL = "https://www.googleapis.com/auth/calendar.readonly";
 const MAIL = "https://www.googleapis.com/auth/gmail.readonly";
-const SCOPES = ["openid", "email", CAL, MAIL];
+export const DRIVE_READ = "https://www.googleapis.com/auth/drive.readonly";
+export const DRIVE_MAKE = "https://www.googleapis.com/auth/drive.file";
+const SCOPES = ["openid", "email", CAL, MAIL, DRIVE_READ, DRIVE_MAKE];
 
 // SB_GOOGLE_MOCK points all Google calls at a local stand-in during tests.
 const MOCK = process.env.SB_GOOGLE_MOCK;
@@ -66,10 +68,16 @@ async function token(params: Record<string, string>): Promise<TokenReply> {
   return data;
 }
 
+export interface Folder {
+  id: string;
+  name: string;
+}
 interface Saved {
   refresh: string;
   scope: string;
+  folders?: Folder[]; // the Drive folders SB may read
 }
+export type Account = Saved & { email: string };
 const recordKey = (email: string) => `google:${email}`;
 
 export async function connect(req: Request, code: string): Promise<{ email: string; missing: boolean }> {
@@ -78,16 +86,25 @@ export async function connect(req: Request, code: string): Promise<{ email: stri
   const claims = JSON.parse(Buffer.from(t.id_token!.split(".")[1], "base64url").toString()) as { email: string };
   const email = claims.email.toLowerCase();
   if (!t.refresh_token) throw new Error("Google did not grant lasting access.");
-  const saved: Saved = { refresh: t.refresh_token, scope: t.scope ?? "" };
-  await query(
-    "insert into sb.google_accounts (email, payload) values ($1, $2) on conflict (email) do update set payload = excluded.payload",
-    [email, encrypt(JSON.stringify(saved), recordKey(email))],
-  );
+  const before = (await accounts()).find((a) => a.email === email); // connecting again keeps the chosen folders
+  const saved: Saved = { refresh: t.refresh_token, scope: t.scope ?? "", folders: before?.folders };
+  await store(email, saved);
   access.delete(email);
   return { email, missing: !(saved.scope.includes(CAL) && saved.scope.includes(MAIL)) };
 }
 
-async function accounts(): Promise<(Saved & { email: string })[]> {
+async function store(email: string, saved: Saved) {
+  await query(
+    "insert into sb.google_accounts (email, payload) values ($1, $2) on conflict (email) do update set payload = excluded.payload",
+    [email, encrypt(JSON.stringify(saved), recordKey(email))],
+  );
+}
+export async function saveFolders(email: string, folders: Folder[]) {
+  const a = (await accounts()).find((x) => x.email === email);
+  if (a) await store(email, { refresh: a.refresh, scope: a.scope, folders });
+}
+
+export async function accounts(): Promise<Account[]> {
   const rows = await query<{ email: string; payload: string }>("select email, payload from sb.google_accounts order by added_at");
   return rows.map((r) => ({ email: r.email, ...(JSON.parse(decrypt(r.payload, recordKey(r.email))) as Saved) }));
 }
@@ -104,12 +121,13 @@ export async function disconnect(email: string) {
   await fetch(`${OAUTH}/revoke`, { method: "POST", body: new URLSearchParams({ token: acc.refresh }) }).catch(() => {});
 }
 
-const access = new Map<string, { token: string; until: number }>();
-async function accessToken(a: Saved & { email: string }): Promise<string> {
+const access = new Map<string, { token: string; until: number; refresh: string }>();
+export async function accessToken(a: Account): Promise<string> {
   const hit = access.get(a.email);
-  if (hit && hit.until > Date.now()) return hit.token;
+  // A token from before the user connected again lacks the new permissions.
+  if (hit && hit.refresh === a.refresh && hit.until > Date.now()) return hit.token;
   const t = await token({ grant_type: "refresh_token", refresh_token: a.refresh });
-  access.set(a.email, { token: t.access_token, until: Date.now() + (t.expires_in - 120) * 1000 });
+  access.set(a.email, { token: t.access_token, until: Date.now() + (t.expires_in - 120) * 1000, refresh: a.refresh });
   return t.access_token;
 }
 

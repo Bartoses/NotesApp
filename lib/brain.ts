@@ -1,6 +1,7 @@
 "use client";
 // Client-side orchestration: save notes locally first, then organize them
 // with the AI whenever we're online. Works offline; the queue drains later.
+import { linkedFiles } from "./drive";
 import { aboutContext, type About, type Head } from "./about";
 import { db, deviceId, kvGet, kvSet, uid } from "./db";
 import { weatherContext, type Weather } from "./weather";
@@ -204,6 +205,12 @@ async function applyProcessed(noteId: string, p: ProcessedNote, sentBody: string
 }
 
 /** Compact text snapshot of the brain for the Ask view. */
+/** Drive files the user linked in their notes. Notes made from an email don't count: someone else wrote those links. */
+export async function linkedInNotes(): Promise<string[]> {
+  const notes = await (await db()).getAll("notes");
+  return notes.filter((n) => n.source !== "email" && n.source !== "heads-up").flatMap((n) => linkedFiles(n.body));
+}
+
 export async function brainContext(): Promise<string> {
   const d = await db();
   const [projects, items, notes] = await Promise.all([d.getAll("projects"), d.getAll("items"), d.getAll("notes")]);
