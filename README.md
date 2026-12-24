@@ -26,8 +26,10 @@ suggests calendar events and emails that you approve.
 - **Copy for AI / Cursor**: copy filtered notes as text, or let Cursor read work notes through `/api/mcp` (MCP) with a read-only key; personal notes and anything from email are never included in the connection
   (Settings creates it). The note is stored first, then organized on the server.
 - **My pages**: one-line cards from other pages, read by the server from a mailbox (`HOME_CARDS_URL`, `HOME_CARDS_ANON_KEY`).
+  A row each on Today and larger on their own screen, marked *New* when they changed since the last look.
   Cards are validated in `lib/cards.ts`, cached per device, and never synced, backed up or sent to the AI.
-- **Today**: the day's calendar in a small box, one thing to do now, then a short checklist; on weekdays family and home things are listed under *This evening*
+- **Days off**: an out-of-office event in the main calendar, or one titled with the user's name and OOO, keeps work out of Today, the morning brief and Heads up (`offWork` in `lib/google.ts`)
+- **Today**: the day's calendar in a small box, the top three things to do now with the full list by reason behind them, then a short checklist; on weekdays family and home things are listed under *This evening*
 - **Upcoming / Someday**: the days ahead (events and dated to-dos), and to-dos set aside plus ideas (`components/Later.tsx`)
 - **Side menu**: every place, and the busiest projects under Work and Personal with a circle for how much is done; beside the page on a laptop (folds to icons), a drawer on a phone (`components/Menu.tsx`)
 - **About me**: ten short questions, answered by typing or talking, plus facts SB notices and the owner approves; stored encrypted and never part of Copy for AI or the Cursor connection

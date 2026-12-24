@@ -7,6 +7,7 @@ import { Progress } from "./ui";
 
 const PLACES: ([Tab, string, IconName] | null)[] = [
   ["today", "Today", "star"],
+  ["pages", "My pages", "bookmark"],
   ["upcoming", "Upcoming", "calendar"],
   ["todos", "To-dos", "check"],
   ["someday", "Someday", "box"],
@@ -28,6 +29,7 @@ export function Menu({
   projects,
   items,
   review,
+  pages,
   online,
   draft,
   onGo,
@@ -44,6 +46,7 @@ export function Menu({
   projects: Project[];
   items: Item[];
   review: number;
+  pages: { count: number; urgent: number };
   online: boolean;
   draft: boolean;
   onGo: (t: Tab) => void;
@@ -54,12 +57,13 @@ export function Menu({
 }) {
   const inProject = tab === "projects" && projects.some((p) => p.id === project);
   const place = (id: Tab, label: string, icon: IconName, onClick = () => onGo(id)) => {
-    const here = tab === id && label !== "Search";
+    const badge = id === "review" ? review : id === "pages" ? pages.urgent : 0;
+    const here = (tab === id || (id === "today" && tab === "focus")) && label !== "Search";
     return (
-      <button className={here ? "side-item on" : "side-item"} aria-current={here ? "page" : undefined} aria-label={id === "review" && review ? `${label}, ${review} waiting` : label} title={open ? undefined : label} onClick={onClick} type="button">
+      <button className={here ? "side-item on" : "side-item"} aria-current={here ? "page" : undefined} aria-label={badge ? `${label}, ${badge} ${id === "pages" ? "urgent" : "waiting"}` : label} title={open ? undefined : label} onClick={onClick} type="button">
         <Icon name={icon} size={21} />
         <span className="side-label">{label}</span>
-        {id === "review" && review > 0 && <span className="side-badge">{review}</span>}
+        {badge > 0 && <span className="side-badge">{badge}</span>}
       </button>
     );
   };
@@ -89,7 +93,7 @@ export function Menu({
       )}
 
       <div className="side-list">
-        {PLACES.map((x, n) => (x ? <div key={x[0]}>{place(...x)}</div> : <hr key={n} />))}
+        {PLACES.filter((x) => x?.[0] !== "pages" || pages.count > 0).map((x, n) => (x ? <div key={x[0]}>{place(...x)}</div> : <hr key={n} />))}
         {open ? (
           <>
             {(["work", "personal"] as const).map((a) => (

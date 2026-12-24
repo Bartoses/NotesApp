@@ -233,6 +233,8 @@ export async function brainContext(): Promise<string> {
   return lines.join("\n");
 }
 
+export const cachedGoogle = async () => (await kvGet<GoogleFeed>("googleFeed")) ?? null;
+
 /** Fetches schedule and inbox, keeping the last copy on the device for offline use. */
 export async function refreshGoogle(maxAgeMs: number): Promise<GoogleFeed | null> {
   const old = (await kvGet<GoogleFeed>("googleFeed")) ?? null;
@@ -269,6 +271,11 @@ export async function refreshCards(maxAgeMs: number): Promise<Card[]> {
   await kvSet("homeCards", next);
   return next.cards;
 }
+
+/** What each page said when the user last looked at it, so changes stand out. Also only on this device. */
+export type SeenCards = Record<string, { value?: string; detail: string }>;
+export const seenCards = () => kvGet<SeenCards>("cardsSeen");
+export const keepSeenCards = (s: SeenCards) => kvSet("cardsSeen", s);
 
 /** Snow and weather, kept on this device so it also shows offline. */
 export async function refreshWeather(maxAgeMs: number): Promise<Weather | null> {

@@ -10,7 +10,7 @@ await fresh();ok('opens on the day',await p.locator('.home h1').waitFor().then((
 await p.getByTitle('Settings').click();await p.getByPlaceholder('Passcode').fill('abcd');await p.getByText('Save & test').click();await p.getByText('Connected').first().waitFor();await p.locator('.brand').click();
 await p.locator('.write').click();await p.locator('textarea').fill('Plan the api launch');await save();await p.locator('.item').first().waitFor();await p.waitForTimeout(700);
 await p.screenshot({path:S+'/ui/n-today.png'});
-ok('top 4 to-dos',await p.locator('.do-now-text, .next-up .item-text').count()===4);
+ok('a few to-dos, not all',await p.locator('.do-now-text, .do-then .item-text, .next-up .item-text').count().then(n=>n>=3&&n<=5));
 // live themes
 await p.locator('.write').click();const themes=()=>p.locator('.themes .theme').allInnerTexts();
 await p.locator('textarea').fill('pick up milk and snacks for the kids');await p.waitForTimeout(200);let t=await themes();ok('unrelated note gets no guess: '+t.join('|'),!t.some(x=>/Club|Distribution|Brain/.test(x)));

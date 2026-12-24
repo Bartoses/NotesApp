@@ -6,8 +6,9 @@ import { cardsConfigured, fetchCards } from "./server-cards";
 import { decrypt, encrypt } from "./server-crypto";
 import { query, sign } from "./server-db";
 import { feed, googleConfigured } from "./server-google";
-import type { GoogleEvent } from "./google";
-import type { Item } from "./types";
+import { offWork, type GoogleEvent } from "./google";
+import { load } from "./server-capture";
+import type { Item, Note, Project } from "./types";
 import { lookAhead, todaysHeads } from "./server-heads";
 import { getWeather } from "./server-weather";
 import { weatherLine } from "./weather";
@@ -70,28 +71,36 @@ export function local(tz: string, now: Date) {
 export async function brief(tz: string, may: Shows, now = new Date()): Promise<{ title: string; body: string }> {
   const { day, midnight } = local(tz, now);
   const rows = await query<{ key: string; payload: string }>("select key, payload from sb.records where key like 'items:%' and not deleted");
-  const items = rows.map((r) => JSON.parse(decrypt(r.payload, r.key)) as Item);
-  const focus = focusList(items, day);
-  const shown = focus.slice(0, 3);
+  let items = rows.map((r) => JSON.parse(decrypt(r.payload, r.key)) as Item);
   const lines: string[] = [];
+  let off = false;
   if (googleConfigured) {
     const end = midnight.getTime() + 86400000;
     const today: GoogleEvent[] = await feed(midnight).then(
-      (f) => f.events.filter((e) => (e.allDay ? e.start <= day && day < e.end : Date.parse(e.start) >= now.getTime() && Date.parse(e.start) < end)),
+      (f) => ((off = offWork(f.events, day, midnight.getTime())), f.events).filter((e) => (e.allDay ? e.start <= day && day < e.end : Date.parse(e.start) >= now.getTime() && Date.parse(e.start) < end)),
       () => [],
     );
-    const next = today.find((e) => !e.allDay);
+    const next = today.find((e) => !e.allDay && !e.off);
     if (next) lines.push(`First up, ${new Date(next.start).toLocaleTimeString("en-US", { timeZone: tz, hour: "numeric", minute: "2-digit" })}: ${next.title}`);
   }
+  if (off) {
+    // A day off: work stays out of it.
+    const [projects, notes] = await Promise.all([load<Project>("projects"), load<Note>("notes")]);
+    const area = new Map([...notes, ...projects].map((x) => [x.id, x.area]));
+    items = items.filter((i) => ((i.projectId && area.get(i.projectId)) || area.get(i.noteId)) !== "work");
+    lines.unshift("You're off work today.");
+  }
+  const focus = focusList(items, day);
+  const shown = focus.slice(0, 3);
   // What SB noticed today, if anything. The to-dos still follow if this fails.
-  const heads = await todaysHeads(day).catch(() => []);
+  const heads = (await todaysHeads(day).catch(() => [])).filter((h) => !off || h.area !== "work");
   const open = heads.filter((h) => may.heads || h.area === "work");
   for (const h of open) lines.push(`Heads up: ${h.title}`);
   const kept = heads.length - open.length;
   if (kept) lines.push(`${kept} personal heads-up${kept > 1 ? "s" : ""} in SB`);
   const snow = await getWeather().then((w) => weatherLine(w, now), () => null);
   if (snow) lines.push(snow.text);
-  const cards: Card[] = may.cards && cardsConfigured ? await fetchCards().catch(() => []) : [];
+  const cards: Card[] = (may.cards && cardsConfigured ? await fetchCards().catch(() => []) : []).filter((c) => !off || c.area !== "work");
   const top = cards.find((c) => c.urgent); // already sorted, most urgent first
   if (top) {
     const extra = [top.due && dueLabel(top.due, day).toLowerCase(), asOf(top, now.getTime(), tz)].filter(Boolean).join(", ");

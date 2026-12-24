@@ -2,6 +2,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { About } from "@/components/About";
 import { Ask } from "@/components/Ask";
+import { Cards, Pages, useSeenCards } from "@/components/Cards";
+import { Focus } from "@/components/Focus";
 import { Heads } from "@/components/Heads";
 import { Menu } from "@/components/Menu";
 import { useOpen, useWide } from "@/components/useMenu";
@@ -26,9 +28,9 @@ import { Snow } from "@/components/Snow";
 import { Someday, Upcoming } from "@/components/Later";
 import { Today } from "@/components/Today";
 import { Schedule } from "@/components/Schedule";
-import { todayISO, cachedCards, cachedWeather, drainQueue, passcode, prioritizeNote, refreshCards, refreshGoogle, refreshHeads, refreshWeather } from "@/lib/brain";
+import { todayISO, cachedCards, cachedGoogle, cachedWeather, drainQueue, passcode, prioritizeNote, refreshCards, refreshGoogle, refreshHeads, refreshWeather } from "@/lib/brain";
 import type { Card } from "@/lib/cards";
-import type { GoogleFeed } from "@/lib/google";
+import { backAtWork, offWork, type GoogleFeed } from "@/lib/google";
 import { db, kvGet, kvSet } from "@/lib/db";
 import { syncNow } from "@/lib/sync";
 import { putOff, waitingUpdates, withPatch } from "@/lib/updates";
@@ -49,6 +51,14 @@ function only<T extends { projects: Project[]; notes: Note[]; items: Item[] }>(b
   return { ...brain, projects, notes, items };
 }
 
+/** " until Monday, Jan 4", or nothing when it's only today or SB can't see that far. */
+function backText(feed: GoogleFeed | null): string {
+  const d = feed && backAtWork(feed.events);
+  if (!d) return "";
+  const days = Math.round((d.getTime() - new Date().setHours(0, 0, 0, 0)) / 86400000);
+  return days === 1 ? " today" : ` until ${d.toLocaleDateString(undefined, { weekday: "long", ...(days > 6 ? { month: "short", day: "numeric" } : {}) })}`;
+}
+
 export default function Home() {
   const brain = useBrain();
   const online = useOnline();
@@ -62,7 +72,10 @@ export default function Home() {
   const [toast, setToast] = useState<string | null>(null);
   const [undo, setUndo] = useState<Item[] | null>(null);
   const [undoHead, setUndoHead] = useState<Head | null>(null);
-  const [show, setShow] = useShow(tab !== "today" || composing || Boolean(openNote || view.item || undo || undoHead));
+  const [feed, setFeed] = useState<GoogleFeed | null>(null);
+  const dayStart = new Date().setHours(0, 0, 0, 0);
+  const off = !!feed && offWork(feed.events, todayISO(), dayStart, Date.now());
+  const [show, setShow] = useShow(tab !== "today" || composing || Boolean(openNote || view.item || undo || undoHead), off);
   const [needsCode, setNeedsCode] = useState(false);
   const { reload } = brain;
 
@@ -125,8 +138,10 @@ export default function Home() {
     }
   }, [reload]);
 
-  const [feed, setFeed] = useState<GoogleFeed | null>(null);
   const google = useCallback(async (maxAge = 5 * 60000) => setFeed(await refreshGoogle(maxAge)), []);
+  useEffect(() => {
+    cachedGoogle().then((f) => setFeed((cur) => cur ?? f)); // so a day off is known right away
+  }, []);
 
   const [cards, setCards] = useState<Card[]>([]);
   const pages = useCallback(async (maxAge = 5 * 60000) => setCards(await refreshCards(maxAge)), []);
@@ -218,14 +233,17 @@ export default function Home() {
   }, [pendingCount, drain]);
 
   const filtered = useMemo(() => only(brain, area), [brain, area]); // Browse
-  const mine = useMemo(() => only(brain, show), [brain, show]); // Today
+  const part: Show = off && show === "all" ? "personal" : show; // on a day off, work only shows when asked for
+  const mine = useMemo(() => only(brain, part), [brain, part]); // Today
+  const myCards = useMemo(() => (part === "all" ? cards : cards.filter((c) => c.area === part)), [cards, part]);
+  const { seen: seenPages, look } = useSeenCards(cards);
   const other = useMemo(() => {
-    if (show === "all") return null;
+    if (show === "all" || (off && show === "personal")) return null;
     const them = show === "work" ? "personal" : "work";
     const here = new Set(mine.items.map((i) => i.id));
     const count = pressingCount(only(brain, them).items.filter((i) => !here.has(i.id)), todayISO(), cards.filter((c) => c.area === them)) + headsFor(brain.heads, todayISO(), brain.about).filter((h) => h.area === them).length;
     return count ? { name: them === "work" ? "Work" : "Personal", count, onShow: () => setShow(them) } : null;
-  }, [brain, show, mine, cards, setShow]);
+  }, [brain, show, mine, cards, setShow, off]);
 
   /** Changes a to-do and offers to undo it. */
   async function change(i: Item, patch: Partial<Item>, message: string) {
@@ -305,8 +323,9 @@ export default function Home() {
   const ahead7 = tab === "upcoming" || tab === "someday";
   const browsing = tab === "todos" || tab === "projects" || tab === "people" || tab === "notes";
   // Update by itself when it can't interrupt anything.
-  useFreshVersion(brain.loaded && !overlay && !composing && (tab === "today" || tab === "snow" || browsing || ahead7) && !searching && !undo && !undoHead);
-  const isOn = (t: Tab) => tab === t || (t === "todos" && (browsing || ahead7 || tab === "sort" || tab === "export")) || (t === "today" && tab === "snow");
+  useFreshVersion(brain.loaded && !overlay && !composing && (tab === "today" || tab === "focus" || tab === "pages" || tab === "snow" || browsing || ahead7) && !searching && !undo && !undoHead);
+  const onToday = tab === "today" || tab === "focus" || tab === "pages"; // these follow Today's All / Personal / Work
+  const isOn = (t: Tab) => tab === t || (t === "todos" && (browsing || ahead7 || tab === "sort" || tab === "export")) || (t === "today" && (tab === "snow" || tab === "focus" || tab === "pages"));
   const tabButton = (t: (typeof tabs)[number]) => (
     <button key={t.id} className={isOn(t.id) ? "active" : ""} aria-current={isOn(t.id) ? "page" : undefined} onClick={() => (t.id === "todos" && !browsing && setArea("all"), go(t.id))} type="button">
       <Icon name={t.icon} />
@@ -330,6 +349,7 @@ export default function Home() {
       projects={few}
       items={brain.items}
       review={reviewCount}
+      pages={{ count: myCards.length, urgent: myCards.filter((c) => c.urgent).length }}
       online={online}
       draft={Boolean(draft.text.trim())}
       onGo={(t) => ((t === "todos" || t === "upcoming" || t === "someday" || t === "projects" || t === "people" || t === "notes") && setArea("all"), go(t))}
@@ -366,10 +386,10 @@ export default function Home() {
         </div>
       </header>}
 
-      {(tab === "today" || browsing || ahead7) && (
+      {(onToday || browsing || ahead7) && (
         <div className="seg area" role="group" aria-label="Show">
           {(["all", "personal", "work"] as const).map((a) => (
-            <button key={a} aria-pressed={(tab === "today" ? show : area) === a} onClick={() => (tab === "today" ? setShow(a) : setArea(a))} type="button">
+            <button key={a} aria-pressed={(onToday ? show : area) === a} onClick={() => (onToday ? setShow(a) : setArea(a))} type="button">
               {{ all: "All", personal: "Personal", work: "Work" }[a]}
             </button>
           ))}
@@ -408,7 +428,9 @@ export default function Home() {
               notes={mine.notes}
               projects={brain.projects}
               feed={feed}
-              cards={show === "all" ? cards : cards.filter((c) => c.area === show)}
+              cards={myCards}
+              pages={<Cards cards={myCards} today={todayISO()} seen={seenPages} onLook={look} room={wide ? 6 : 3} onAll={() => nav({ tab: "pages" })} />}
+              off={off ? { back: backText(feed), onWork: show === "work" ? null : () => setShow("work") } : null}
               weather={show === "work" ? null : weather}
               onSnow={() => nav({ tab: "snow" })}
               draftText={draft.text.trim()}
@@ -420,14 +442,14 @@ export default function Home() {
               onTomorrow={tomorrow}
               other={other}
               onAllNotes={() => (setArea(show), go("notes"))}
-              onAllTodos={() => (setArea(show), go("todos"))}
+              onFocus={() => nav({ tab: "focus" })}
               onAllPeople={() => (setArea(show), go("people"))}
               onUpcoming={() => (setArea(show), go("upcoming"))}
               updated={updated}
               onSeeUpdates={() => go("review")}
               heads={
                 <Heads
-                  list={headsFor(brain.heads, todayISO(), brain.about).filter((h) => show === "all" || h.area === show)}
+                  list={headsFor(brain.heads, todayISO(), brain.about).filter((h) => part === "all" || h.area === part)}
                   all={brain.heads}
                   items={brain.items}
                   onOpenItem={openItem}
@@ -441,6 +463,10 @@ export default function Home() {
               onAbout={brain.about.some(known) || needsCode || !brain.notes.length ? null : () => nav({ tab: "about" })}
               email={feed && <Schedule feed={feed} reload={reload} onMsg={msg} />}
           />
+        ) : tab === "focus" ? (
+          <Focus items={mine.items} projects={brain.projects} onToggle={toggle} onOpenItem={openItem} onBack={back} />
+        ) : tab === "pages" ? (
+          <Pages cards={myCards} today={todayISO()} seen={seenPages} onLook={look} />
         ) : tab === "todos" ? (
           <Todos onUpcoming={() => go("upcoming")} onSomeday={() => go("someday")} items={filtered.items} projects={brain.projects} onToggle={toggle} onOpenItem={openItem} onSort={(level) => nav({ tab: "sort", level })} onExport={(level) => nav({ tab: "export", level, project: null })} />
         ) : tab === "upcoming" ? (

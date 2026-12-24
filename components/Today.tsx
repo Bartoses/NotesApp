@@ -6,7 +6,6 @@ import { focusList, headline } from "@/lib/focus";
 import { onDay, type GoogleFeed } from "@/lib/google";
 import type { Item, Note, Project } from "@/lib/types";
 import { weatherLine, type Weather } from "@/lib/weather";
-import { Cards } from "./Cards";
 import { Icon } from "./icons";
 import { NoteRow } from "./Notes";
 import { EventRow, fmtDue, ItemRow, PRIORITY_LABEL, ProjectChip } from "./ui";
@@ -21,6 +20,8 @@ export function Today({
   projects,
   feed,
   cards,
+  pages,
+  off,
   weather,
   onSnow,
   draftText,
@@ -33,7 +34,7 @@ export function Today({
   other,
   onAllNotes,
   onAllPeople,
-  onAllTodos,
+  onFocus,
   onUpcoming,
   updated,
   onSeeUpdates,
@@ -47,6 +48,8 @@ export function Today({
   projects: Project[];
   feed: GoogleFeed | null;
   cards: Card[];
+  pages: ReactNode;
+  off: { back: string; onWork: (() => void) | null } | null; // a day off work
   weather: Weather | null;
   onSnow: () => void;
   draftText: string;
@@ -59,7 +62,7 @@ export function Today({
   other: { name: string; count: number; onShow: () => void } | null; // what the other half of life has waiting
   onAllNotes: () => void;
   onAllPeople: () => void;
-  onAllTodos: () => void;
+  onFocus: () => void;
   onUpcoming: () => void;
   updated: number; // to-dos changed by a note since you last looked
   onSeeUpdates: () => void;
@@ -80,13 +83,13 @@ export function Today({
 
   const snow = weather && now - weather.at < 18 * 3600000 ? weatherLine(weather) : null;
   const focus = focusList(items, today);
-  const events = (feed?.events.filter((e) => onDay(e, today) && (e.allDay || Date.parse(e.end) > now)) ?? []).sort((a, b) => Number(b.allDay) - Number(a.allDay) || Date.parse(a.start) - Date.parse(b.start));
+  const events = (feed?.events.filter((e) => !e.off && onDay(e, today) && (e.allDay || Date.parse(e.end) > now)) ?? []).sort((a, b) => Number(b.allDay) - Number(a.allDay) || Date.parse(a.start) - Date.parse(b.start));
   const calendar = events.length > (wide ? 5 : 3) ? events.slice(0, wide ? 4 : 2) : events;
-  const shown = wide ? 8 : 4; // to-dos on this screen, with the first one
+  const shown = wide ? 8 : 5; // to-dos on this screen, with the ones in Do now
   const waiting = new Set(items.filter((i) => i.status === "open" && !i.someday && i.type === "follow_up" && i.person).map((i) => i.person)).size;
   // On weekdays, family and home come after work: their own list, second until 5 and first from then on.
   const clock = new Date();
-  const weekday = clock.getDay() > 0 && clock.getDay() < 6;
+  const weekday = !off && clock.getDay() > 0 && clock.getDay() < 6;
   const nmap = new Map(notes.map((n) => [n.id, n]));
   const evening = (i: Item) => weekday && ((i.projectId && pmap.get(i.projectId)?.area) || nmap.get(i.noteId)?.area) === "personal";
   const lists = [
@@ -94,11 +97,12 @@ export function Today({
     { title: "This evening", items: focus.filter(evening) },
   ];
   if (clock.getHours() >= 17) lists.reverse();
-  const first = lists.find((l) => l.items.length)?.items[0];
-  for (const l of lists) l.items = l.items.filter((i) => i !== first);
-  const room = shown - 1;
+  // The top three from one list go in Do now, the first with its actions.
+  const [first, ...then] = lists.find((l) => l.items.length)?.items.slice(0, 3) ?? [];
+  for (const l of lists) l.items = l.items.filter((i) => i !== first && !then.includes(i));
+  const room = shown - 1 - then.length;
   const second = Math.max(Math.min(2, lists[1].items.length), room - lists[0].items.length);
-  lists[0].items = lists[0].items.slice(0, room - second);
+  lists[0].items = wide ? lists[0].items.slice(0, room - second) : []; // on a phone, the full list is one tap away
   lists[1].items = lists[1].items.slice(0, second);
   const sections = lists.filter((l) => l.items.length);
   const firstDue = first && fmtDue(first.due);
@@ -111,7 +115,6 @@ export function Today({
   ];
 
   const pagesFirst = cards.some((c) => c.urgent);
-  const pages = <Cards cards={cards} today={today} />;
   const row = (i: Item) => (
     <ItemRow key={i.id} item={i} project={i.projectId ? pmap.get(i.projectId) : undefined} onToggle={() => onToggle(i)} onOpen={() => onOpenItem(i)} onOpenProject={i.projectId ? () => onOpenProject(i.projectId!) : undefined} />
   );
@@ -120,7 +123,14 @@ export function Today({
     <>
       {first && (
         <section className="do-now" aria-label={pressing ? "Do now" : "Good next step"}>
-          <span className="do-now-label">{pressing ? "Do now" : "Good next step"}</span>
+          <div className="do-now-top">
+            <span className="do-now-label">{pressing ? "Do now" : "Good next step"}</span>
+            {focus.length > 1 && (
+              <button className="link" onClick={onFocus} type="button">
+                See all {focus.length} <Icon name="next" size={16} />
+              </button>
+            )}
+          </div>
           <button className="do-now-text" onClick={() => onOpenItem(first)} type="button">
             {first.text}
           </button>
@@ -141,6 +151,7 @@ export function Today({
               More
             </button>
           </div>
+          {then.length > 0 && <div className="do-then">{then.map(row)}</div>}
         </section>
       )}
     </>
@@ -174,16 +185,9 @@ export function Today({
   );
   const nextUp = (
     <>
-      {sections.map((l, n) => (
+      {sections.map((l) => (
         <section key={l.title} className="next-up">
-          <div className="row-between">
-            <h2>{l.title}</h2>
-            {n === 0 && focus.length > shown && (
-              <button className="link" onClick={onAllTodos} type="button">
-                All {focus.length} to-dos
-              </button>
-            )}
-          </div>
+          <h2>{l.title}</h2>
           {l.items.map(row)}
         </section>
       ))}
@@ -237,6 +241,16 @@ export function Today({
     <div className="view home">
       <p className="home-date">{new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}</p>
       <h1>{headline(focus, today, cards)}</h1>
+      {off && (
+        <p className="home-off">
+          You&apos;re off work{off.back}.{" "}
+          {off.onWork && (
+            <button className="link" onClick={off.onWork} type="button">
+              See work anyway
+            </button>
+          )}
+        </p>
+      )}
       {other && (
         <button className="link home-other" onClick={other.onShow} type="button">
           {other.count} {other.count === 1 ? "needs" : "need"} attention in {other.name} <Icon name="next" size={16} />
@@ -273,8 +287,9 @@ export function Today({
             {nextUp}
           </div>
           <div className="home-aside">
+            {pagesFirst && pages}
             {noticed}
-            {pages}
+            {!pagesFirst && pages}
             {more}
           </div>
         </div>

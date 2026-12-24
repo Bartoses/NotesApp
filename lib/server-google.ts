@@ -1,7 +1,7 @@
 import { decrypt, encrypt } from "./server-crypto";
 import { query, same, sign } from "./server-db";
 import { scrubSecrets } from "./secrets";
-import type { GoogleEmail, GoogleEvent, GoogleFeed } from "./google";
+import { saysOff, type GoogleEmail, type GoogleEvent, type GoogleFeed } from "./google";
 
 // Read-only by design: SB can look at the calendar and inbox but cannot change or send anything.
 const CAL = "https://www.googleapis.com/auth/calendar.readonly";
@@ -126,6 +126,8 @@ interface RawEvent {
   id: string;
   iCalUID?: string;
   status?: string;
+  eventType?: string;
+  own?: boolean; // from the user's main calendar
   summary?: string;
   location?: string;
   htmlLink?: string;
@@ -140,12 +142,13 @@ async function events(email: string, tok: string, from: Date, to: Date): Promise
   const lists = await Promise.all(
     shown.map(async (c) => {
       const p = new URLSearchParams({ timeMin: from.toISOString(), timeMax: to.toISOString(), singleEvents: "true", orderBy: "startTime", maxResults: "100" });
-      return (await get<{ items?: RawEvent[] }>(`${CALENDAR_API}/calendars/${encodeURIComponent(c.id)}/events?${p}`, tok)).items ?? [];
+      return (await get<{ items?: RawEvent[] }>(`${CALENDAR_API}/calendars/${encodeURIComponent(c.id)}/events?${p}`, tok)).items?.map((e) => ({ ...e, own: !!c.primary })) ?? [];
     }),
   );
   return lists
     .flat()
-    .filter((e) => e.status !== "cancelled" && !e.attendees?.some((a) => a.self && a.responseStatus === "declined"))
+    // Google lists "working from home" as an event; it isn't something to do.
+    .filter((e) => e.status !== "cancelled" && e.eventType !== "workingLocation" && !e.attendees?.some((a) => a.self && a.responseStatus === "declined"))
     .map((e) => ({
       id: `${e.iCalUID ?? e.id}|${e.start?.dateTime ?? e.start?.date}`,
       account: email,
@@ -156,6 +159,7 @@ async function events(email: string, tok: string, from: Date, to: Date): Promise
       location: e.location,
       link: e.htmlLink,
       people: (e.attendees ?? []).filter((a) => !a.self).slice(0, 8).map((a) => a.displayName ?? a.email ?? ""),
+      off: (e.eventType === "outOfOffice" && e.own) || saysOff(e.summary ?? "", !!e.own) || undefined,
     }));
 }
 
@@ -223,6 +227,8 @@ export async function feed(from: Date): Promise<GoogleFeed> {
     }),
   );
   // The same meeting often sits on several calendars.
+  const off = new Set(out.events.filter((e) => e.off).map((e) => e.id));
+  for (const e of out.events) if (off.has(e.id)) e.off = true;
   out.events = [...new Map(out.events.map((e) => [e.id, e])).values()].sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
   out.emails.sort((a, b) => b.at - a.at);
   return out;

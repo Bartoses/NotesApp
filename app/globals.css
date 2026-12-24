@@ -262,29 +262,32 @@ code.block { display: block; margin: 6px 0 8px; padding: 10px 12px; border-radiu
 .rich li::marker { color: var(--accent); }
 .rich li > ul, .rich li > ol { margin: 4px 0; }
 .rich code { font-size: 0.92em; }
-/* Rows for the user's other pages */
-.page-card { display: flex; align-items: center; gap: 14px; min-height: 44px; padding: 11px 0; border-bottom: 1px solid var(--line); color: inherit; text-decoration: none; overflow-wrap: anywhere; }
-.page-card:last-child { border-bottom: none; }
-.page-card b { display: block; font-size: 16.5px; font-weight: 600; }
-.page-card-sub { display: flex; flex-wrap: wrap; gap: 0 10px; margin-top: 2px; font-size: 14px; color: var(--muted); }
-.page-card-sub .due { color: var(--high); font-weight: 600; }
-.page-card-value { max-width: 42%; text-align: right; font-weight: 650; font-variant-numeric: tabular-nums; }
-.page-card-value.good { color: var(--ok); }
-.page-card-value.bad { color: var(--high); }
 .switch { display: flex; align-items: center; gap: 14px; min-height: 44px; }
 .switch .small { display: block; }
 .switch input { width: 24px; height: 24px; flex: none; accent-color: var(--accent); }
-/* Pages as tiles, at the top of Today */
-.pages h2 { margin: 0; }
+/* The user's other pages: rows on Today, larger cards on their own screen */
 .pages { margin-bottom: 18px; }
+.pages h2 { margin: 0; }
 .pages .row-between { min-height: 40px; }
-.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 10px; margin-top: 4px; }
-.page-card { flex-direction: column; align-items: flex-start; gap: 2px; padding: 13px 14px; border: none; border-radius: var(--radius); background: var(--card); font-size: 14px; min-width: 0; }
-.page-card b { font-size: 15px; }
-.page-card-value { max-width: 100%; text-align: left; font-size: 20px; line-height: 1.25; }
-.page-card-detail { color: var(--muted); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.page-card-due { color: var(--high); font-weight: 600; }
-.page-card.urgent { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--high) 55%, transparent); }
+.page-list { margin-top: 4px; padding: 0 16px; border-radius: var(--radius); background: var(--card); }
+.page-card { display: flex; align-items: flex-start; gap: 14px; min-height: 48px; padding: 11px 0; border-bottom: 1px solid var(--line); color: inherit; text-decoration: none; overflow-wrap: anywhere; font-size: 14.5px; line-height: 1.35; }
+.page-card:last-child { border-bottom: none; }
+.page-card-main { flex: 1; min-width: 0; }
+.page-card b { display: block; font-size: 16px; font-weight: 600; }
+.page-card-detail { display: block; color: var(--muted); }
+.page-card-note { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; margin-top: 3px; color: var(--muted); font-size: 13.5px; }
+.page-card-due { color: var(--high); font-weight: 650; }
+.page-card-new { color: var(--accent); font-weight: 650; }
+.page-card-side { flex: none; max-width: 46%; text-align: right; }
+.page-card-value { display: block; font-size: 20px; line-height: 1.2; font-weight: 650; font-variant-numeric: tabular-nums; }
+.page-card-value.good { color: var(--ok); }
+.page-card-value.bad { color: var(--high); }
+.page-card-was { color: var(--muted); font-size: 13px; }
+.page-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 12px; }
+.page-card.big { padding: 16px 18px; border: none; border-radius: var(--radius); background: var(--card); font-size: 15.5px; }
+.page-card.big b { font-size: 17.5px; margin-bottom: 3px; }
+.page-card.big .page-card-value { font-size: 26px; }
+.page-card.big.urgent { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--high) 55%, transparent); }
 /* Getting around */
 .subtabs { display: flex; gap: 20px; padding: 18px 16px 6px; }
 .subtabs button { background: none; border: none; padding: 4px 0; min-height: 44px; font-size: 25px; font-weight: 650; letter-spacing: -.02em; color: var(--muted); }
@@ -404,6 +407,14 @@ button.item-text { display: -webkit-box; }
 .do-now-row button { min-height: 48px; justify-content: center; padding: 8px; }
 .home .row-between h2 { margin-top: 22px; }
 .home .row-between .link { margin-top: 14px; }
+.home-off { margin: -10px 0 12px; font-size: 15.5px; color: var(--muted); }
+.home-off .link { display: inline; min-height: 0; padding: 6px 0; font-size: inherit; }
+.do-now-top { display: flex; align-items: center; justify-content: space-between; }
+.do-now-top .link { min-height: 40px; margin: -10px 0; font-size: 14.5px; }
+.do-now-top .link svg { margin: 0; }
+.do-then { margin: 14px 0 -10px; border-top: 1px solid var(--line); }
+.do-then .item:last-child { border-bottom: none; }
+.focus h2 .muted { font-weight: 500; }
 /* Heads up */
 .head { display: flex; align-items: flex-start; gap: 6px; padding: 12px 0; border-bottom: 1px solid var(--line); }
 .head:last-child { border-bottom: none; }
@@ -484,7 +495,6 @@ button.head-line { width: 100%; align-items: center; background: none; border-wi
 .home-cols > div > :first-child { margin-top: 0; }
 .home-aside .next-event:first-child { margin-top: 0; }
 @media (min-width: 1120px) { .home-cols { grid-template-columns: minmax(0, 1.45fr) minmax(300px, 1fr); } }
-.home-aside .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .side-new button { padding-inline: 11px; gap: 5px; }
 /* Progress circles, the day's calendar and the days ahead */
 .ring { flex: none; }
@@ -508,3 +518,6 @@ h1 .ring { margin-right: 6px; vertical-align: -2px; }
 .sort-more { grid-template-columns: repeat(4, 1fr); gap: 6px; }
 .sort-more button { padding: 8px 2px; font-size: 15px; }
 .day-box + .do-now { margin-top: 14px; }
+.focus section h2 { margin: 18px 0 0; }
+.home-aside > .pages:first-child .row-between { min-height: 32px; }
+.home-aside > .pages:first-child .row-between > * { margin-top: 0; }

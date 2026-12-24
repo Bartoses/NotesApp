@@ -24,19 +24,20 @@ lane() {
     rm -f "$L"/mock/{next.json,heads.json,process-calls,heads-calls,heads-request.json} "$L/fail"
     local pids=() env=(SB_WEATHER_MOCK=http://localhost:4${n}60 WEATHER_HOME=39.741,-104.993 ANTHROPIC_API_KEY=test ANTHROPIC_BASE_URL=http://localhost:4${n}10 APP_PASSCODE=abcd SB_SECRET=$(printf 'ab%.0s' $(seq 32)) DATABASE_URL=postgres://postgres@127.0.0.1:5498/lane$n NODE_EXTRA_CA_CERTS="$L/tls.pem" SB_PUSH_MOCK=https://localhost:4${n}40/ CRON_SECRET=cronsecret GOOGLE_CLIENT_ID=id GOOGLE_CLIENT_SECRET=sec SB_GOOGLE_MOCK=http://localhost:4${n}30)
     for m in mock/server gmock pmock mbox wmock; do FAIL_FLAG="$L/fail" node "$L/$m.js" >/dev/null 2>&1 & pids+=($!); done
-    local cards=(); case $t in nav|cards|simple|home|menu|things) cards=(HOME_CARDS_URL=https://localhost:4${n}50 HOME_CARDS_ANON_KEY=anon-test);; esac
+    local cards=(); case $t in nav|cards|simple|home|menu|things|off) cards=(HOME_CARDS_URL=https://localhost:4${n}50 HOME_CARDS_ANON_KEY=anon-test);; esac
     env -u HTTPS_PROXY -u https_proxy "${env[@]}" "${cards[@]}" node node_modules/next/dist/bin/next start -p 3${n}00 >"$L/next.log" 2>&1 & pids+=($!)
     [ "$t" = cards ] && { env -u HTTPS_PROXY -u https_proxy "${env[@]}" HOME_CARDS_URL=https://localhost:4${n}50 node node_modules/next/dist/bin/next start -p 3${n}01 >/dev/null 2>&1 & pids+=($!); }
     for i in $(seq 60); do curl -s --noproxy '*' -o /dev/null "http://localhost:3${n}00/" && break; sleep .3; done; [ "$t" = cards ] && sleep 2
     timeout 90 node -r "$L/pin.js" "$L/$t.js" >"$L/out" 2>&1; local code=$?
     echo "$t: $(grep -c ^PASS "$L/out") passed, $(grep -c ^FAIL "$L/out") failed"; grep -A4 ^FAIL "$L/out"
     { [ $code != 0 ] || grep -q ^FAIL "$L/out"; } && echo "$t" >>"$WORK/failed"
+    [ -n "$SHOTS" ] && mkdir -p "$SHOTS" && cp "$L"/ui/*.png "$SHOTS/" 2>/dev/null
     kill "${pids[@]}" 2>/dev/null; wait "${pids[@]}" 2>/dev/null
   done
 }
 
 if [ $# -gt 0 ]; then lane 5 "$@"; else
-  lane 5 sync talk cards simple safety & a=$!
+  lane 5 sync talk cards simple safety off & a=$!
   lane 6 heads nav prio siri export things & b=$!
   lane 7 sort ui2 g snow menu home & c=$!
   wait $a $b $c

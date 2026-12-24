@@ -22,6 +22,22 @@ export function focusList(items: Item[], today: string): Item[] {
     .sort((a, b) => bucket(a) - bucket(b) || byImportance(a, b));
 }
 
+/** The same list with the reason each to-do is there. Every to-do appears once. */
+export function focusGroups(focus: Item[], today: string): { title: string; items: Item[] }[] {
+  const week = new Date(Date.parse(today) + 7 * 86400000).toISOString().slice(0, 10);
+  const rules: [string, (i: Item) => unknown][] = [
+    ["Highest priority", (i) => i.priority === "highest"],
+    ["Due now", (i) => (i.due && i.due <= today) || i.later],
+    ["High priority", (i) => i.priority === "high"],
+    ["Due this week", (i) => i.due && i.due <= week],
+    ["Check in with people", (i) => i.type === "follow_up" && i.person],
+    ["When you have time", () => true],
+  ];
+  const groups = rules.map(([title]) => ({ title, items: [] as Item[] }));
+  for (const i of focus) groups[rules.findIndex(([, fits]) => fits(i))].items.push(i);
+  return groups.filter((g) => g.items.length);
+}
+
 /** How many things can't wait: due by today, or marked Highest. */
 export const pressingCount = (items: Item[], today: string, cards: Card[] = []) => focusList(items, today).filter((i) => i.priority === "highest" || (i.due && i.due <= today)).length + cards.filter((c) => c.urgent).length;
 
