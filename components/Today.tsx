@@ -120,17 +120,6 @@ export function Today({
         </a>
       )}
 
-      {weather && (
-        <button className="next-event weather" onClick={onSnow} type="button">
-          <Icon name="snow" />
-          <span className="grow">
-            <span className="muted small">{snow ? snow.when : "Snow"}</span>
-            <b>{snow?.text ?? "See the forecast"}</b>
-          </span>
-          <Icon name="next" size={18} />
-        </button>
-      )}
-
       {feed?.errors.map((e) => (
         <p key={e} className="small danger">
           {e}
@@ -155,6 +144,17 @@ export function Today({
             </button>
           )}
         </section>
+      )}
+
+      {weather && (
+        <button className="next-event weather" onClick={onSnow} type="button">
+          <Icon name="snow" />
+          <span className="grow">
+            <span className="muted small">{snow ? snow.when : "Snow"}</span>
+            <b>{snow?.text ?? "See the forecast"}</b>
+          </span>
+          <Icon name="next" size={18} />
+        </button>
       )}
 
       {waiting.length > 0 && (
