@@ -44,6 +44,16 @@ function safeUrl(v: unknown): string | null {
   }
 }
 
+/**
+ * Where a card's link goes. An iPhone hands claude.ai links to the Claude app, and closing the page there leaves the user in Claude.
+ * Claude leaves out links with this ending (see claude.ai/.well-known/apple-app-site-association), so they open over SB instead.
+ */
+export function openUrl(url: string): string {
+  const u = new URL(url);
+  if (u.hostname === "claude.ai" && !u.hash) u.hash = "no_universal_links";
+  return u.href;
+}
+
 function realDay(v: unknown): v is string {
   if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
   const t = Date.parse(`${v}T00:00:00Z`);

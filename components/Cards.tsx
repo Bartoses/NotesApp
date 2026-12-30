@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { keepSeenCards, seenCards, type SeenCards } from "@/lib/brain";
-import { asOf, dueLabel, type Card } from "@/lib/cards";
+import { asOf, dueLabel, openUrl, type Card } from "@/lib/cards";
 import { Icon } from "./icons";
 
 /** Remembers what each page said last time, to point out what's new. */
@@ -30,7 +30,7 @@ function PageCard({ c, today, seen, big, onOpen }: { c: Card; today: string; see
   const old = asOf(c);
   const due = c.due ? dueLabel(c.due, today) : c.urgent ? "Urgent" : "";
   return (
-    <a className={`page-card ${c.urgent ? "urgent" : ""} ${big ? "big" : ""}`} href={c.url} target="_blank" rel="noopener noreferrer" onClick={onOpen}>
+    <a className={`page-card ${c.urgent ? "urgent" : ""} ${big ? "big" : ""}`} href={openUrl(c.url)} target="_blank" rel="noopener noreferrer" onClick={onOpen}>
       <span className="page-card-main">
         <b>{c.title}</b>
         {c.detail && <span className="page-card-detail">{c.detail}</span>}
