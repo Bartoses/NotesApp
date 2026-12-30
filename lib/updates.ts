@@ -20,7 +20,7 @@ const wake = (i: Item, patch: Partial<Item>): Partial<Item> => (i.someday && !("
 export function withPatch(i: Item, change: Partial<Item>): Item {
   const patch = wake(i, change);
   const edited = [...new Set([...(i.edited ?? []), ...HAND.filter((k) => k in patch)])];
-  return { ...i, ...patch, ...(edited.length ? { edited } : {}) };
+  return { ...i, ...patch, ...(patch.status === "done" ? { doneAt: Date.now() } : {}), ...(edited.length ? { edited } : {}) };
 }
 
 /** The to-dos the AI may refer to, with short ids. Notes by others (emails, imports) can't touch the rest of the list. */

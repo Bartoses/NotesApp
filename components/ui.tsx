@@ -19,6 +19,20 @@ export const PRIORITY_LABEL: Record<Priority, string> = { highest: "Highest", hi
 const TYPE_ICON: Partial<Record<Item["type"], IconName>> = { idea: "bulb", decision: "check", reference: "bookmark" };
 
 /** One thing in the calendar; tapping opens it there. */
+/** An optional answer after turning something down. Ignoring it is fine. */
+export function WhyNot<K extends string>({ about, options, onPick }: { about: string; options: Record<K, string>; onPick: (k: K) => void }) {
+  return (
+    <div className="why-not" role="group" aria-label={`Why not: ${about}`}>
+      <span>Why not “{about}”?</span>
+      {(Object.entries(options) as [K, string][]).map(([k, label]) => (
+        <button key={k} onClick={() => onPick(k)} type="button">
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function EventRow({ e, now }: { e: GoogleEvent; now?: boolean }) {
   return (
     <a className={now ? "cal now" : "cal"} href={e.link} target="_blank" rel="noreferrer">

@@ -20,7 +20,7 @@ export default function Privacy() {
       <p>SB can create documents in Google Drive and change the ones it created, each time only after the owner approves the text. It cannot send email, or change or delete anything else in Google.</p>
 
       <h2>How it is used</h2>
-      <p>Only to show the owner&apos;s schedule and email in SB, to answer the owner&apos;s questions, to prepare a morning summary, to point out up to three things a day worth noticing, and to turn an email into a to-do when the owner asks.</p>
+      <p>Only to show the owner&apos;s schedule and email in SB, to answer the owner&apos;s questions, to prepare a morning summary, to check whether the people the owner emailed in the last two weeks wrote back (names, subjects and dates only), to point out up to three things a day worth noticing, and to turn an email into a to-do when the owner asks.</p>
 
       <h2>Where it goes</h2>
       <ul>

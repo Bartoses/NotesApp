@@ -5,10 +5,11 @@ import { googleCalendarUrl } from "@/lib/calendar";
 import { byImportance, dayOf, inSomeday, onList } from "@/lib/focus";
 import { onDay, type GoogleFeed } from "@/lib/google";
 import type { Item, Project } from "@/lib/types";
-import { openSlots, type Slot } from "@/lib/week";
+import type { Weather } from "@/lib/weather";
+import { openSlots, REASONS, unsaved, type Reason, type Slot } from "@/lib/week";
 import { Icon } from "./icons";
 import { Paged } from "./Paged";
-import { EventRow, ItemRow } from "./ui";
+import { EventRow, ItemRow, WhyNot } from "./ui";
 
 interface Lists {
   items: Item[];
@@ -18,10 +19,16 @@ interface Lists {
 }
 
 /** The next 7 days: the calendar, to-dos due or coming back, and times SB suggests keeping. */
-export function MyWeek({ items, projects, feed, slots, onToggle, onOpenItem, onPlan, onSlot }: Lists & { feed: GoogleFeed | null; slots: Slot[] | null; onPlan: () => Promise<void>; onSlot: (s: Slot, status: "held" | "no") => void }) {
+export function MyWeek({ items, projects, feed, weather, slots, onToggle, onOpenItem, onPlan, onSlot }: Lists & { feed: GoogleFeed | null; weather: Weather | null; slots: Slot[] | null; onPlan: () => Promise<void>; onSlot: OnSlot }) {
   const [busy, setBusy] = useState(false);
+  const [asked, setAsked] = useState<string | null>(null); // just turned down: may say why
   const today = todayISO();
-  const ideas = openSlots(slots ?? []);
+  const ideas = openSlots(slots ?? [], feed, weather);
+  const declined = slots?.find((s) => s.id === asked && s.status === "no" && !s.reason);
+  const answer: OnSlot = (s, status, reason) => {
+    setAsked(status === "no" && !reason ? s.id : null);
+    onSlot(s, status, reason);
+  };
   const days = [0, 1, 2, 3, 4, 5, 6, 7].map((n) => {
     const d = new Date();
     d.setDate(d.getDate() + n);
@@ -32,7 +39,7 @@ export function MyWeek({ items, projects, feed, slots, onToggle, onOpenItem, onP
       iso,
       date: d.getDate(),
       name: n < 2 ? ["Today", "Tomorrow"][n] : d.toLocaleDateString(undefined, { weekday: "long" }),
-      plan: [...events.map((e) => ({ at: e.allDay ? 0 : Date.parse(e.start), e, s: null })), ...ideas.filter((s) => s.date === iso).map((s) => ({ at: s.start, e: null, s }))].sort((a, b) => a.at - b.at),
+      plan: [...events.map((e) => ({ at: e.allDay ? 0 : Date.parse(e.start), e, s: null })), ...[...ideas, ...(declined ? [declined] : [])].filter((s) => s.date === iso).map((s) => ({ at: s.start, e: null, s }))].sort((a, b) => a.at - b.at),
       todos: n ? items.filter((i) => onList(i) && dayOf(i, today) === iso).sort(byImportance) : [],
     };
   });
@@ -66,7 +73,12 @@ export function MyWeek({ items, projects, feed, slots, onToggle, onOpenItem, onP
           <h2>
             <b>{d.date}</b> {d.name}
           </h2>
-          {d.plan.map(({ e, s }) => (s ? <SlotRow key={s.id} s={s} onSlot={onSlot} /> : <EventRow key={e!.id} e={e!} />))}
+          {d.plan.map(({ e, s }) => (s === declined && s ? (
+            <WhyNot key={s.id} about={s.title} options={REASONS} onPick={(r) => answer(s, "no", r)} />
+          ) : s ? (
+            <SlotRow key={s.id} s={s} missing={unsaved(s, feed)} onSlot={answer} />
+          ) : <EventRow key={e!.id} e={e!} />
+          ))}
           <Paged list={d.todos} size={4} label={`to-dos for ${d.name}`}>
             {(i) => row(i, false)}
           </Paged>
@@ -84,10 +96,11 @@ export function MyWeek({ items, projects, feed, slots, onToggle, onOpenItem, onP
   );
 }
 
+type OnSlot = (s: Slot, status: "held" | "no", reason?: Reason) => void;
 const length = (min: number) => (min < 60 ? `${min} min` : `${Math.round((min / 60) * 10) / 10} hr`);
 
 /** A time SB suggests. Holding it opens Google Calendar filled in; the user saves it there. */
-function SlotRow({ s, onSlot }: { s: Slot; onSlot: (s: Slot, status: "held" | "no") => void }) {
+function SlotRow({ s, missing, onSlot }: { s: Slot; missing: boolean; onSlot: OnSlot }) {
   const event = { id: s.id, noteId: "", kind: "calendar_event", title: s.title, details: "", date: s.date, time: s.time, durationMinutes: s.minutes, status: "pending", createdAt: s.createdAt } as const;
   return (
     <div className="slot">
@@ -96,7 +109,7 @@ function SlotRow({ s, onSlot }: { s: Slot; onSlot: (s: Slot, status: "held" | "n
           {new Date(s.start).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}, {length(s.minutes)}
         </span>
         <b>{s.title}</b>
-        <p>{s.why}</p>
+        <p>{missing ? "Not in your calendar yet. Hold it again and press Save there." : s.why}</p>
       </div>
       <a className="btn" href={googleCalendarUrl(event)} target="_blank" rel="noreferrer" onClick={() => onSlot(s, "held")} aria-label={`Hold ${s.title}`}>
         Hold

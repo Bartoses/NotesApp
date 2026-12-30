@@ -1,11 +1,14 @@
 "use client";
 import { useState } from "react";
-import { KINDS, type Head, type HeadKind } from "@/lib/about";
+import { HEAD_REASONS, KINDS, lasts, type Head, type HeadKind, type HeadReason } from "@/lib/about";
 import { addFromHead, saveAbout, todayISO } from "@/lib/brain";
 import { googleCalendarUrl, mailtoUrl } from "@/lib/calendar";
 import { db, kvGet, kvSet } from "@/lib/db";
+import { overlaps } from "@/lib/week";
+import type { GoogleFeed } from "@/lib/google";
 import type { Item, Suggestion } from "@/lib/types";
 import { Icon } from "./icons";
+import { WhyNot } from "./ui";
 
 const asSuggestion = (h: Head): Suggestion => ({ id: h.id, noteId: "", kind: "calendar_event", title: h.subject ?? h.title, details: h.body ?? "", date: h.date, time: h.time, durationMinutes: h.minutes, status: "pending", createdAt: h.createdAt });
 
@@ -16,20 +19,45 @@ function holdDay(date: string) {
 }
 
 /** Up to three things SB noticed, each with a reason and one next step. */
-export function Heads({ list, all, items, onOpenItem, onMsg, reload }: { list: Head[]; all: Head[]; items: Item[]; onOpenItem: (i: Item) => void; onMsg: (m: string, undo?: Head) => void; reload: () => void }) {
+export function Heads({ list, all, items, feed, onOpenItem, onMsg, reload }: { list: Head[]; all: Head[]; items: Item[]; feed: GoogleFeed | null; onOpenItem: (i: Item) => void; onMsg: (m: string, undo?: Head) => void; reload: () => void }) {
   const [ask, setAsk] = useState<HeadKind | null>(null);
+  const [asked, setAsked] = useState<string | null>(null); // just dismissed: may say why
   const [picked, setPicked] = useState<string | null>(null);
   const open = list.some((h) => h.id === picked) ? picked : list[0]?.id; // one at a time, to keep Today short
-  if (!list.length && !ask) return null;
+  const declined = all.find((h) => h.id === asked && h.status === "dismissed" && !h.reason);
+  if (!list.length && !ask && !declined) return null;
+
+  /** The calendar may have filled up since this was suggested. */
+  const taken = (h: Head) => {
+    if (!feed || !h.date || !h.time) return false;
+    const start = new Date(`${h.date}T${h.time}`).getTime();
+    return overlaps(feed.events, start, start + (h.minutes ?? 60) * 60000);
+  };
 
   async function close(h: Head, status: "done" | "dismissed", message: string) {
     await (await db()).put("heads", { ...h, status });
-    if (status === "dismissed") {
-      const since = (await kvGet<number>(`headsKept:${h.kind}`)) ?? 0;
-      if (all.filter((x) => x.kind === h.kind && x.id !== h.id && x.status === "dismissed" && x.createdAt > since).length >= 1) setAsk(h.kind);
-    }
+    setAsked(status === "dismissed" ? h.id : null);
+    setAsk(null);
     reload();
     onMsg(message, status === "dismissed" ? h : undefined);
+  }
+
+  async function why(h: Head, reason: HeadReason) {
+    setAsked(null);
+    if (reason === "later" && lasts(h)) {
+      const d = new Date();
+      d.setDate(d.getDate() + 3);
+      await (await db()).put("heads", { ...h, status: "new", until: todayISO(d) });
+      onMsg("OK. If it's still open, it comes back in 3 days.");
+    } else {
+      await (await db()).put("heads", { ...h, reason });
+      onMsg(`${HEAD_REASONS[reason]}. SB will remember.`);
+      if (reason === "no") {
+        const since = (await kvGet<number>(`headsKept:${h.kind}`)) ?? 0;
+        if (all.some((x) => x.kind === h.kind && x.id !== h.id && x.reason === "no" && x.createdAt > since)) setAsk(h.kind);
+      }
+    }
+    reload();
   }
 
   return (
@@ -49,6 +77,7 @@ export function Heads({ list, all, items, onOpenItem, onMsg, reload }: { list: H
             <div className="grow">
               <b>{h.title}</b>
               <p>{h.why}</p>
+              {h.day < todayISO() && <span className="head-since">Since {new Date(`${h.day}T12:00`).toLocaleDateString(undefined, Date.parse(todayISO()) - Date.parse(h.day) < 7 * 86400000 ? { weekday: "long" } : { month: "long", day: "numeric" })}</span>}
               {h.action === "open_todo" && item && (
                 <button onClick={() => onOpenItem(item)} type="button">
                   Open to-do
@@ -59,7 +88,8 @@ export function Heads({ list, all, items, onOpenItem, onMsg, reload }: { list: H
                   Draft the email
                 </a>
               )}
-              {h.action === "hold" && (
+              {h.action === "hold" && taken(h) && <span className="head-since">That time is no longer free.</span>}
+              {h.action === "hold" && !taken(h) && (
                 <a className="btn" href={googleCalendarUrl(asSuggestion(h))} target="_blank" rel="noreferrer" onClick={() => close(h, "done", "Press Save in Google Calendar to keep it.")}>
                   Hold {holdDay(h.date!)}
                 </a>
@@ -76,6 +106,7 @@ export function Heads({ list, all, items, onOpenItem, onMsg, reload }: { list: H
           </div>
         );
       })}
+      {declined && <WhyNot about={declined.title} options={HEAD_REASONS} onPick={(r) => why(declined, r)} />}
       {ask && (
         <div className="head-ask">
           <span className="grow">Stop showing {KINDS[ask]}?</span>

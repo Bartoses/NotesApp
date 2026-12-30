@@ -46,6 +46,7 @@ export interface Item {
   edited?: ("due" | "later" | "priority" | "someday")[]; // set by the user, so organizing the note again keeps them
   wanted?: true; // an idea or fact from a note the user gave a priority, so it belongs with the to-dos
   status: ItemStatus;
+  doneAt?: number; // when it was last marked done
   sourceQuote?: string;
   createdAt: number;
 }

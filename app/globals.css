@@ -544,3 +544,8 @@ button.small { min-height: 40px; padding: 7px 14px; }
 .slot .icon-btn { flex: none; color: var(--muted); }
 .google-account { padding-bottom: 10px; border-bottom: 1px solid var(--line); }
 .google-account .switch { color: var(--muted); font-size: 15px; }
+/* Why a suggestion was turned down */
+.why-not { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.why-not button { flex: 1; min-width: 0; min-height: 44px; justify-content: center; padding: 6px 4px; font-size: 14.5px; background: var(--soft); }
+.why-not span { flex: 0 0 100%; font-size: 14.5px; color: var(--muted); }
+.head-since { display: block; margin-top: 4px; font-size: 14px; color: var(--muted); }

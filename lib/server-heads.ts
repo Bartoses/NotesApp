@@ -2,11 +2,13 @@ import { randomUUID } from "node:crypto";
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
-import { headsFor, KINDS, type About, type Head, type HeadKind } from "./about";
-import { cut, lookAround, saveRecords } from "./server-around";
+import { HEAD_REASONS, headsFor, KINDS, lasts, openHead, type About, type Head, type HeadKind } from "./about";
+import { cut, freeAt, lookAround, saveRecords } from "./server-around";
 import { load } from "./server-capture";
 import { query } from "./server-db";
 import { local } from "./server-push";
+import type { Item } from "./types";
+import { titled } from "./week";
 
 const KIND_NAMES = Object.keys(KINDS) as [HeadKind, ...HeadKind[]];
 const Schema = z.object({
@@ -25,6 +27,14 @@ const Schema = z.object({
       minutes: z.number().nullable().describe("hold: length"),
     }),
   ),
+  open: z.array(
+    z.object({
+      id: z.string().describe("ID from STILL OPEN"),
+      handled: z.boolean().describe("true only when something shows it was dealt with, or it no longer applies"),
+      title: z.string().describe("The title, brought up to date"),
+      why: z.string().describe("The reason, brought up to date, at most 16 words"),
+    }),
+  ),
   learned: z.array(z.object({ text: z.string().describe("One lasting fact about him, in first person, at most 20 words"), because: z.string().describe("What shows it, at most 15 words") })),
 });
 
@@ -39,13 +49,17 @@ What belongs in it:
 - time: there is a real opening for his family or something he loves, such as a clear day with good snow
 
 Rules:
-- At most 3, best first. Zero is a fine answer: never pad, and never invent a fact, date or person.
+- "heads" is for new ones only: at most 3, best first, and no more than the room given. Zero is a fine answer: never pad, and never invent a fact, date or person.
+- "open": answer for every one under STILL OPEN. They stay on his screen until handled, so check each against his finished work, to-dos, calendar and email. When unsure, it isn't handled. Never repeat one of them in "heads".
+- Name the day, such as "Friday" or "January 8", not "today" or "tomorrow": he may read it later.
+- Before you say someone is waiting, or hasn't replied, check <sent> and <inbox>. Leave it out if he already wrote, or they already answered. You can't see Slack, texts or calls, so when only email shows it, say "no email back from" and not "hasn't replied".
+- A project isn't quiet if he finished work on it lately.
 - His home screen already shows the to-dos marked "on his home screen", his next event and the forecast. Don't repeat those; say only what he wouldn't see by looking there.
 - Judge importance by what he says about himself, above all what he never wants to miss, and keep away from what he doesn't want to be bothered with.
 - Spread across family, work, side projects and his own time when each has something worth saying. Don't manufacture balance.
 - Times under "Times suggested in My week" are already shown to him: don't suggest the same thing as a hold.
-- Don't repeat anything under "Already told" unless something changed. If he dismissed it, leave it.
-- Give each one the most useful next step: open_todo when a to-do already exists, nudge for an email to a person, hold to put time in the calendar, add_todo when something is missing from his list, none when knowing is enough. A hold must be at a time that is free in his calendar.
+- Don't repeat anything under "Already told" unless something changed. If he dismissed it, leave it, and learn from the reason he gave: "not important" means fewer like it.
+- Give each one the most useful next step: open_todo when a to-do already exists, nudge for an email to a person, hold to put time in the calendar, add_todo when something is missing from his list, none when knowing is enough. A hold must be at a time that is free in his calendar, between 06:00 and 22:00, and outside work hours (weekdays 08:00 to 17:00) unless it is for work or he is off.
 - Warm, plain and brief, like a good assistant. No guilt, no exclamation marks.
 - On days he is off work, leave work out: nothing about work to-dos, replies or projects until the day before he is back.
 - Never call riding, skiing or a slope safe.
@@ -75,14 +89,25 @@ export async function lookAhead(tz: string, again = false, now = new Date()): Pr
   const { day } = local(tz, now);
   if (!(await claim(day, again))) return false;
   try {
-    const { items, about, heads, google, partial, lastSeen, refs, seqs, context: around } = await lookAround(tz, now);
+    const { items, about, heads, google, partial, lastSeen, refs, seqs, context: around } = await lookAround(tz, now, true);
     if (!items.length && !about.length && !google?.accounts.length) return true; // nothing to go on yet
     const muted = new Set(about.filter((a) => a.id.startsWith("mute:")).map((a) => a.id.slice(5)));
-    const told = heads.filter((h) => h.day !== day || h.status !== "new").sort((a, b) => b.createdAt - a.createdAt).slice(0, 30);
+    // Undecided ones that last are checked again; the rest of an earlier look today is replaced.
+    const pending = heads.filter((h) => lasts(h) && !muted.has(h.kind) && openHead(h, day, items)).sort((a, b) => a.createdAt - b.createdAt).slice(0, 10);
+    const ids = new Map(pending.map((h, n) => [`h${n + 1}`, h]));
+    const answered = (h: Head) => {
+      if (h.status === "dismissed") return h.reason ? `he dismissed it: ${HEAD_REASONS[h.reason].toLowerCase()}` : "he dismissed it";
+      if (h.status !== "done") return h.until && h.until > day ? `he said not now, until ${h.until}` : "shown";
+      const missing = h.action === "hold" && !!google && !partial && !!h.date && h.date >= day && !titled(h.subject ?? h.title, google.events);
+      return missing ? "he meant to put it in his calendar, but it isn't there" : "he acted on it";
+    };
+    const told = heads.filter((h) => !pending.includes(h) && (h.day !== day || h.status !== "new" || h.until)).sort((a, b) => b.createdAt - a.createdAt).slice(0, 30);
     const context = [
       around,
-      `ALREADY TOLD:\n${told.map((h) => `- ${h.day}: ${h.title} (${h.status === "dismissed" ? "he dismissed it" : h.status === "done" ? "he acted on it" : "shown"})`).join("\n") || "(nothing yet)"}`,
+      `ALREADY TOLD:\n${told.map((h) => `- ${h.day}: ${h.title} (${answered(h)})`).join("\n") || "(nothing yet)"}`,
       `ALREADY SUGGESTED ABOUT HIM:\n${about.filter((a) => a.status).map((a) => `- ${a.text}`).join("\n") || "(nothing)"}`,
+      `STILL OPEN:\n${[...ids].map(([k, h]) => `${k}: since ${local(tz, new Date(h.createdAt)).day}, ${h.kind}: ${h.title} | ${h.why}`).join("\n") || "(none)"}`,
+      `Room for new ones: ${3 - Math.min(pending.length, 2)}.`,
       ...(muted.size ? [`Leave out these kinds, he turned them off: ${[...muted].join(", ")}.`] : []),
     ].join("\n\n");
 
@@ -98,10 +123,19 @@ export async function lookAhead(tz: string, again = false, now = new Date()): Pr
     const answer = (await stream.finalMessage()).parsed_output;
     if (!answer) throw new Error("no usable answer");
 
+    const kept: Head[] = [];
+    for (const [k, h] of ids) {
+      const a = answer.open.find((x) => x.id === k);
+      if (a?.handled) kept.push({ ...h, status: "done" });
+      else if (a && a.title.trim() && a.why.trim()) kept.push({ ...h, title: cut(a.title, 100), why: cut(a.why, 160) });
+    }
+    const left = pending.length - kept.filter((h) => h.status === "done").length;
+    const titles = new Set(pending.map((h) => h.title.toLowerCase()));
+
     const made = answer.heads
-      .filter((h) => !muted.has(h.kind) && h.title.trim())
+      .filter((h) => !muted.has(h.kind) && h.title.trim() && !titles.has(h.title.trim().toLowerCase()))
       .slice(0, 3)
-      .map((h, n): Head => {
+      .map((h, n): Head | null => {
         const base = { id: randomUUID(), day, kind: h.kind, area: h.area, title: cut(h.title, 100), why: cut(h.why, 160), status: "new" as const, createdAt: now.getTime() + n };
         const date = realDay(h.date) && h.date! >= day ? h.date : null;
         const subject = cut(h.subject, 120);
@@ -109,10 +143,16 @@ export async function lookAhead(tz: string, again = false, now = new Date()): Pr
         // A button only appears when what it needs checks out.
         if (h.action === "open_todo" && item) return { ...base, action: "open_todo", itemId: item.id };
         if (h.action === "nudge" && h.body?.trim()) return { ...base, action: "nudge", subject, body: h.body.trim().slice(0, 1500) };
-        if (h.action === "hold" && google?.accounts.length && !partial && date && date <= lastSeen && subject) return { ...base, action: "hold", subject, date, time: /^([01]\d|2[0-3]):[0-5]\d$/.test(h.time ?? "") ? h.time : null, minutes: Math.min(Math.max(h.minutes ?? 60, 15), 720) };
+        if (h.action === "hold" && google?.accounts.length && !partial && date && date <= lastSeen && subject) {
+          const minutes = Math.min(Math.max(h.minutes ?? 60, 15), 720);
+          if (!h.time || freeAt(tz, google.events, date, h.time, minutes, now, h.area === "work") !== null) return { ...base, action: "hold", subject, date, time: h.time, minutes };
+          if (h.kind === "time") return null; // it says a time is open, and it isn't
+        }
         if (h.action === "add_todo" && subject) return { ...base, action: "add_todo", subject, date };
         return { ...base, action: "none" };
-      });
+      })
+      .filter((h) => h !== null)
+      .slice(0, 3 - Math.min(left, 2));
     const said = new Set(about.map((a) => a.text.trim().toLowerCase()));
     const learned = answer.learned
       .slice(0, 2)
@@ -120,8 +160,8 @@ export async function lookAhead(tz: string, again = false, now = new Date()): Pr
       .filter((l) => l.text && !said.has(l.text.toLowerCase()) && about.filter((a) => a.status === "suggested").length < 4);
 
     // A second look replaces the first; anything over a month old is forgotten.
-    const old = heads.filter((h) => (h.day === day && h.status === "new") || h.createdAt < now.getTime() - 30 * 86400000);
-    await saveRecords("heads", made, old, seqs, learned.map((value) => ({ kind: "about", value })));
+    const old = heads.filter((h) => (h.day === day && h.status === "new" && !h.until && !pending.includes(h)) || h.createdAt < now.getTime() - 30 * 86400000);
+    await saveRecords("heads", [...kept, ...made], old, seqs, learned.map((value) => ({ kind: "about", value })));
     return true;
   } catch (e) {
     await query("update sb.heads_run set day = null, at = now()").catch(() => {});
@@ -130,4 +170,4 @@ export async function lookAhead(tz: string, again = false, now = new Date()): Pr
 }
 
 /** Today's, for the morning brief. */
-export const todaysHeads = async (day: string) => headsFor(await load<Head>("heads"), day, await load<About>("about"));
+export const todaysHeads = async (day: string) => headsFor(await load<Head>("heads"), day, await load<About>("about"), await load<Item>("items"));

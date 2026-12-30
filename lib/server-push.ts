@@ -11,6 +11,7 @@ import { load } from "./server-capture";
 import type { Item, Note, Project } from "./types";
 import { lookAhead, todaysHeads } from "./server-heads";
 import { getWeather } from "./server-weather";
+import { planWeek } from "./server-week";
 import { weatherLine } from "./weather";
 
 export const BRIEF_HOUR = 7;
@@ -144,6 +145,8 @@ export async function sendBriefs(now = new Date()): Promise<number> {
     const look = lookAhead(row.tz, false, now).catch((e) => console.error("heads up failed:", e instanceof Error ? e.message : "unknown"));
     await Promise.race([look, new Promise((r) => setTimeout(r, LOOK_MS))]); // the brief never waits longer than this
     if (await send(row, await brief(row.tz, row, now))) sent++;
+    // Sunday's plan for the week, ready before the app is opened. On other days this does nothing.
+    if (new Date(`${day}T12:00:00Z`).getUTCDay() === 0) await planWeek(row.tz, "auto", now).catch((e) => console.error("my week failed:", e instanceof Error ? e.message : "unknown"));
   }
   return sent;
 }

@@ -10,9 +10,9 @@ export async function POST(req: Request) {
   const denied = (await checkPasscode(req)) ?? checkKey();
   if (denied) return denied;
   if (!hasDatabase || !hasSecret) return NextResponse.json({ ran: false });
-  const { tz, again } = await req.json().catch(() => ({}));
+  const { tz, again, fix } = await req.json().catch(() => ({}));
   try {
-    return NextResponse.json({ ran: await planWeek(String(tz), again === true) });
+    return NextResponse.json({ ran: await planWeek(String(tz), again === true ? "asked" : fix === true ? "fix" : "auto") });
   } catch (e) {
     if (e instanceof RangeError) return NextResponse.json({ error: "Unknown time zone." }, { status: 400 });
     if (e instanceof CantPlan) return NextResponse.json({ error: e.message }, { status: 409 });

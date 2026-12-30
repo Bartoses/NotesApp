@@ -34,6 +34,8 @@ alter table sb.work_key add column if not exists day text, add column if not exi
 create table if not exists sb.heads_run (only_row boolean primary key default true check (only_row), day text, last_day text, runs int not null default 0, at timestamptz not null);
 -- When SB last suggested times for the week.
 create table if not exists sb.week_run (only_row boolean primary key default true check (only_row), day text not null, runs int not null, at timestamptz not null);
+-- planned: the day of the last whole plan. fixed: the last day it replaced times that no longer fit.
+alter table sb.week_run add column if not exists planned text, add column if not exists fixed text;
 -- Notes just spoken to Siri, safe here until they are organized; payload is encrypted.
 create table if not exists sb.inbox (id text primary key, payload text not null, device text not null, tz text not null, leased_until timestamptz);
 -- Devices that want the 7am brief; payload is encrypted.

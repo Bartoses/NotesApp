@@ -156,7 +156,7 @@ async function events(email: string, tok: string, from: Date, to: Date): Promise
   const shown = cals.filter((c) => c.primary || c.selected).slice(0, 10);
   const lists = await Promise.all(
     shown.map(async (c) => {
-      const p = new URLSearchParams({ timeMin: from.toISOString(), timeMax: to.toISOString(), singleEvents: "true", orderBy: "startTime", maxResults: "100" });
+      const p = new URLSearchParams({ timeMin: from.toISOString(), timeMax: to.toISOString(), singleEvents: "true", orderBy: "startTime", maxResults: "250" });
       return (await get<{ items?: RawEvent[] }>(`${CALENDAR_API}/calendars/${encodeURIComponent(c.id)}/events?${p}`, tok)).items?.map((e) => ({ ...e, own: !!c.primary })) ?? [];
     }),
   );
@@ -216,6 +216,52 @@ async function emails(email: string, tok: string): Promise<GoogleEmail[]> {
         link: `https://mail.google.com/mail/?authuser=${encodeURIComponent(email)}#all/${m.threadId}`,
       };
     });
+}
+
+export interface Sent {
+  account: string;
+  thread: string;
+  to: string;
+  subject: string;
+  at: number; // when the user last wrote
+  replied: { from: string; at: number } | null; // someone wrote back after that
+}
+/** Who the user wrote to in the last two weeks, and whether they wrote back. Never reads what the emails say. */
+export async function sentMail(): Promise<{ list: Sent[]; failed: boolean }> {
+  let failed = false;
+  const lists = await Promise.all(
+    (await accounts())
+      .filter((a) => a.scope.includes(MAIL))
+      .map(async (a) => {
+        try {
+          const tok = await accessToken(a);
+          const p = new URLSearchParams({ q: "in:sent newer_than:14d", maxResults: "60" });
+          const { messages = [] } = await get<{ messages?: { threadId: string }[] }>(`${GMAIL_API}/messages?${p}`, tok);
+          const threads = [...new Set(messages.map((m) => m.threadId))].slice(0, 30);
+          const out: Sent[] = [];
+          for (let i = 0; i < threads.length; i += 10) {
+            const part = await Promise.all(threads.slice(i, i + 10).map((t) => conversation(a.email, t, tok)));
+            out.push(...part.filter((x) => x !== null));
+          }
+          return out;
+        } catch {
+          failed = true;
+          return [];
+        }
+      }),
+  );
+  return { list: lists.flat().sort((a, b) => b.at - a.at), failed };
+}
+async function conversation(account: string, thread: string, tok: string): Promise<Sent | null> {
+  const headers = ["From", "To", "Subject"].map((h) => `metadataHeaders=${h}`).join("&");
+  const { messages = [] } = await get<{ messages?: { internalDate: string; labelIds?: string[]; payload: { headers: { name: string; value: string }[] } }[] }>(`${GMAIL_API}/threads/${thread}?format=metadata&${headers}`, tok);
+  const all = messages.filter((m) => !m.labelIds?.includes("DRAFT")).map((m) => ({ mine: !!m.labelIds?.includes("SENT"), at: Number(m.internalDate), h: (n: string) => m.payload.headers.find((x) => x.name.toLowerCase() === n)?.value ?? "" }));
+  const last = all.filter((m) => m.mine).sort((a, b) => b.at - a.at)[0];
+  if (!last) return null;
+  const to = last.h("to").match(/(?:"[^"]*"|[^,"])+/g)?.map((x) => x.trim()).filter((x) => x && !x.toLowerCase().includes(account)) ?? [];
+  if (!to.length) return null; // a note to self
+  const reply = all.filter((m) => !m.mine && m.at > last.at).sort((a, b) => b.at - a.at)[0];
+  return { account, thread, to: to.slice(0, 3).map(senderName).join(", "), subject: clean(last.h("subject") || "(no subject)"), at: last.at, replied: reply ? { from: senderName(reply.h("from")), at: reply.at } : null };
 }
 
 export async function feed(from: Date): Promise<GoogleFeed> {

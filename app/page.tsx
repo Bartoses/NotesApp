@@ -33,7 +33,7 @@ import type { Card } from "@/lib/cards";
 import { backAtWork, offWork, type GoogleFeed } from "@/lib/google";
 import { db, kvGet, kvSet } from "@/lib/db";
 import { syncNow } from "@/lib/sync";
-import { openSlots, type Slot } from "@/lib/week";
+import { openSlots, REASONS, type Reason, type Slot } from "@/lib/week";
 import { putOff, waitingUpdates, withPatch } from "@/lib/updates";
 import type { Item, Note, Priority, Project } from "@/lib/types";
 import type { Show } from "@/lib/area";
@@ -258,7 +258,7 @@ export default function Home() {
     if (show === "all" || (off && show === "personal")) return null;
     const them = show === "work" ? "personal" : "work";
     const here = new Set(mine.items.map((i) => i.id));
-    const count = pressingCount(only(brain, them).items.filter((i) => !here.has(i.id)), todayISO(), cards.filter((c) => c.area === them)) + headsFor(brain.heads, todayISO(), brain.about).filter((h) => h.area === them).length;
+    const count = pressingCount(only(brain, them).items.filter((i) => !here.has(i.id)), todayISO(), cards.filter((c) => c.area === them)) + headsFor(brain.heads, todayISO(), brain.about, brain.items).filter((h) => h.area === them).length;
     return count ? { name: them === "work" ? "Work" : "Personal", count, onShow: () => setShow(them) } : null;
   }, [brain, show, mine, cards, setShow, off]);
 
@@ -291,11 +291,11 @@ export default function Home() {
     await put(...undo);
     msg("Undone.");
   }
-  async function decide(s: Slot, status: "held" | "no") {
-    await (await db()).put("slots", { ...s, status });
+  async function decide(s: Slot, status: "held" | "no", reason?: Reason) {
+    await (await db()).put("slots", { ...s, status, heldAt: status === "held" ? Date.now() : undefined, ...(reason ? { reason } : {}) });
     reload();
-    msg(status === "held" ? "Press Save in Google Calendar to keep it." : "OK, not this time.");
-    setUndoWith(() => async () => (await db()).put("slots", s));
+    msg(status === "held" ? "Press Save in Google Calendar to keep it." : reason ? `${REASONS[reason]}. SB will remember.` : "OK, not this time.");
+    if (!reason) setUndoWith(() => async () => (await db()).put("slots", s));
   }
   const toggle = (i: Item) => change(i, { status: i.status === "open" ? "done" : "open" }, i.status === "open" ? "Done." : "Reopened.");
   const goProject = (id: string) => nav({ tab: "projects", project: id, note: null, item: null });
@@ -468,13 +468,14 @@ export default function Home() {
               onFocus={() => nav({ tab: "focus" })}
               onAllPeople={() => (setArea(show), go("people"))}
               onUpcoming={() => (setArea(show), go("upcoming"))}
-              ideas={part === "work" ? 0 : openSlots(brain.slots).length}
+              ideas={part === "work" ? 0 : openSlots(brain.slots, feed, weather).length}
               updated={updated}
               onSeeUpdates={() => go("review")}
               heads={
                 <Heads
-                  list={headsFor(brain.heads, todayISO(), brain.about).filter((h) => part === "all" || h.area === part)}
+                  list={headsFor(brain.heads, todayISO(), brain.about, brain.items).filter((h) => part === "all" || h.area === part)}
                   all={brain.heads}
+                  feed={feed}
                   items={brain.items}
                   onOpenItem={openItem}
                   reload={reload}
@@ -498,6 +499,7 @@ export default function Home() {
             items={filtered.items}
             projects={brain.projects}
             feed={feed}
+            weather={weather}
             slots={area === "work" ? null : brain.slots}
             onToggle={toggle}
             onOpenItem={openItem}

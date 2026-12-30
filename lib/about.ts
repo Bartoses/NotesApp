@@ -1,5 +1,5 @@
 // What SB knows about the user, in their own words, and the few things it points out each day.
-import type { Area } from "./types";
+import type { Area, Item } from "./types";
 
 export interface About {
   id: string; // a question's id, "mute:<kind>", or a random id for anything else
@@ -48,13 +48,35 @@ export interface Head {
   time?: string | null; // hold
   minutes?: number | null; // hold
   status: "new" | "done" | "dismissed";
+  reason?: HeadReason; // why it was dismissed, if the user said
+  until?: string; // "not now": hidden until this day
   createdAt: number;
+}
+export const HEAD_REASONS = { later: "Not now", no: "Not important", done: "Already done" } as const;
+export type HeadReason = keyof typeof HEAD_REASONS;
+/** These stay until they're handled. The others are only about the day they were made. */
+export const lasts = (h: Head) => h.kind === "waiting" || h.kind === "deadline" || h.kind === "clash" || h.kind === "date";
+const KEEP_DAYS = 14;
+
+/** Not dealt with yet: no answer from the user, and what it's about is still open. */
+export function openHead(h: Head, today: string, items: Item[] = []): boolean {
+  if (h.status !== "new" || (h.until && h.until > today)) return false;
+  if (h.day !== today && !(lasts(h) && h.createdAt > Date.parse(today) - KEEP_DAYS * 86400000)) return false;
+  if (h.action === "hold" && h.date && h.date < today) return false;
+  const item = h.itemId ? items.find((i) => i.id === h.itemId) : undefined;
+  return !item || (item.status === "open" && !item.someday && !(item.later && item.later > today));
 }
 
 export const known = (a: About) => !a.status && !a.id.startsWith("mute:") && !!a.text.trim();
 export const guessed = (a: About) => a.status === "suggested";
-export const headsFor = (heads: Head[], today: string, about: About[] = []) =>
-  heads.filter((h) => h.day === today && h.status === "new" && !about.some((a) => a.id === `mute:${h.kind}`)).sort((a, b) => a.createdAt - b.createdAt).slice(0, 3);
+/** Three at most: what's still open from before comes first, but always leaves room for something new. */
+export function headsFor(heads: Head[], today: string, about: About[] = [], items: Item[] = []): Head[] {
+  const open = heads.filter((h) => openHead(h, today, items) && !about.some((a) => a.id === `mute:${h.kind}`)).sort((a, b) => a.createdAt - b.createdAt);
+  const fresh = open.filter((h) => h.day === today);
+  const before = open.filter((h) => h.day !== today);
+  const kept = before.slice(0, Math.max(2, 3 - fresh.length));
+  return [...kept, ...fresh.slice(0, 3 - kept.length)];
+}
 
 /** The user's own words, for the AI. */
 export function aboutContext(about: About[]): string {

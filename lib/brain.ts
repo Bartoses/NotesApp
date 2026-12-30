@@ -1,7 +1,7 @@
 "use client";
 // Client-side orchestration: save notes locally first, then organize them
 // with the AI whenever we're online. Works offline; the queue drains later.
-import { openSlots } from "./week";
+import { misfit, openSlots } from "./week";
 import { aboutContext, type About, type Head } from "./about";
 import { db, deviceId, kvGet, kvSet, uid } from "./db";
 import { weatherContext, type Weather } from "./weather";
@@ -229,7 +229,7 @@ export async function brainContext(): Promise<string> {
   }
   const feed = await kvGet<GoogleFeed>("googleFeed");
   if (feed?.accounts.length) lines.push(`\n## Google (as of ${new Date(feed.at).toLocaleString()})\n${feedContext(feed)}`);
-  const slots = openSlots(await d.getAll("slots"));
+  const slots = openSlots(await d.getAll("slots"), feed ?? null, await cachedWeather());
   if (slots.length) lines.push(`\n## Times SB suggested in My week, not decided yet\n${slots.map((s) => `- ${s.date} ${s.time}, ${s.minutes} min: ${s.title}`).join("\n")}`);
   const weather = await cachedWeather();
   if (weather && Date.now() - weather.at < 86400000) lines.push(`\n## ${weatherContext(weather)}`);
@@ -341,16 +341,22 @@ export async function refreshHeads(again = false): Promise<boolean> {
   return ((await res.json()) as { ran: boolean }).ran;
 }
 
-/** Asks the server to suggest times for the week. It does so by itself only once a week, however often this is called. */
+/** A new plan each Sunday or when asked, and new times once a day for any that no longer fit. */
 export async function refreshWeek(again = false): Promise<boolean> {
   const code = await passcode();
+  let fix = false;
   if (!again) {
     const google = await kvGet<GoogleFeed>("googleFeed");
     if (!code || !navigator.onLine || !google?.accounts.length || new Date().getHours() < 5) return false;
-    if (Date.now() - ((await kvGet<number>("weekAsked")) ?? 0) < 3600000) return false;
+    if (Date.now() - ((await kvGet<number>("weekAsked")) ?? 0) < 3600000) {
+      const weather = await cachedWeather();
+      const stale = (await (await db()).getAll("slots")).some((s) => s.status === "new" && s.start > Date.now() && misfit(s, google, weather));
+      if (!stale || Date.now() - ((await kvGet<number>("weekFixAsked")) ?? 0) < 3600000) return false;
+      fix = true;
+    }
   }
-  await kvSet("weekAsked", Date.now());
-  const res = await fetch("/api/week", { method: "POST", headers: { "content-type": "application/json", "x-sb-passcode": code }, body: JSON.stringify({ tz: Intl.DateTimeFormat().resolvedOptions().timeZone, again }) });
+  await kvSet(fix ? "weekFixAsked" : "weekAsked", Date.now());
+  const res = await fetch("/api/week", { method: "POST", headers: { "content-type": "application/json", "x-sb-passcode": code }, body: JSON.stringify({ tz: Intl.DateTimeFormat().resolvedOptions().timeZone, again, fix }) });
   const data = await res.json().catch(() => null);
   if (!res.ok) throw new Error(data?.error ?? "SB couldn't plan just now. Try again in a minute.");
   return data.ran;
