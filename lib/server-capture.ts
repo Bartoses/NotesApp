@@ -88,7 +88,7 @@ export async function organizeInbox(): Promise<void> {
         open,
       });
       // The AI takes a while, so look again at what's there now.
-      const known = { projects: await load<Project>("projects"), items: await load<Item>("items", seqs), suggestions: [], refs };
+      const known = { projects: await load<Project>("projects"), items: await load<Item>("items", seqs), suggestions: await load<Suggestion>("suggestions"), refs };
       const plan = planNote(note, answer, known, randomUUID);
       for (const p of plan.projects) records.push([`projects:${p.id}`, p]);
       records.push([`notes:${note.id}`, plan.note]);

@@ -20,6 +20,7 @@ export function NoteDetail({
   onOpenItem,
   onOpenProject,
   onPrioritize,
+  onEvent,
   reload,
   onMsg,
 }: {
@@ -32,6 +33,7 @@ export function NoteDetail({
   onOpenItem: (i: Item) => void;
   onOpenProject: (id: string) => void;
   onPrioritize: (p: Priority) => void;
+  onEvent: () => void;
   reload: () => void;
   onMsg: (m: string) => void;
 }) {
@@ -56,6 +58,9 @@ export function NoteDetail({
             <Icon name="back" size={16} /> Back
           </button>
           <div className="row">
+            <button className="small" onClick={onEvent} aria-label="Calendar" title="Add to calendar" type="button">
+              <Icon name="calendar" size={16} /> <span className="roomy">Calendar</span>
+            </button>
             <button className="small" onClick={() => setEditing(!editing)} type="button">
               {editing ? "Cancel" : "Edit"}
             </button>

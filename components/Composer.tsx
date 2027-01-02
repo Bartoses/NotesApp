@@ -39,7 +39,7 @@ export function Composer({
   notes: Note[];
   online: boolean;
   onClose: () => void;
-  onSaved: (msg: string) => void;
+  onSaved: (msg: string, eventFor?: string) => void; // the note to put in the calendar, if that was asked for
 }) {
   const [picking, setPicking] = useState(false);
   const [reading, setReading] = useState(""); // what SB is doing with the pictures
@@ -84,18 +84,18 @@ export function Composer({
     setProblem([...new Set(problems)].join(" "));
   }
 
-  async function save() {
+  async function save(toCalendar = false) {
     const text = live.trim();
     if (!text || reading || saving.current) return;
     saving.current = true;
     if (dict.listening) dict.cancel(); // the words still being heard are already in `text`
     try {
       const pinned = draft.picked.length || draft.area || draft.priority ? { projects: draft.picked, area: draft.area, priority: draft.priority } : undefined;
-      const { removed } = await createNote(text, draft.image ? "image" : draft.spoken ? "dictated" : "typed", undefined, undefined, { projects: themes.map((p) => p.id), area: shownArea, pinned });
+      const { note, removed } = await createNote(text, draft.image ? "image" : draft.spoken ? "dictated" : "typed", undefined, undefined, { projects: themes.map((p) => p.id), area: shownArea, pinned });
       setDraft(EMPTY_DRAFT);
       let msg = online ? draft.image ? "Saved. Dates will be in Review in a moment." : "Saved. SB is pulling out your to-dos." : "Saved on this phone. SB will organize it when you're back online.";
       if (removed.length) msg += ` Removed ${removed.length} secret${removed.length > 1 ? "s" : ""} (${[...new Set(removed.map((r) => r.label))].join(", ")}). Replace them if they were real.`;
-      onSaved(msg);
+      onSaved(msg, toCalendar ? note.id : undefined);
     } finally {
       saving.current = false;
     }
@@ -125,7 +125,7 @@ export function Composer({
           <Icon name="close" />
         </button>
         <span className="muted small">{live.trim() ? "Draft saved" : "New note"}</span>
-        <button className="primary" onClick={save} disabled={!live.trim() || Boolean(reading)} type="button">
+        <button className="primary" onClick={() => save()} disabled={!live.trim() || Boolean(reading)} type="button">
           Save
         </button>
       </header>
@@ -214,8 +214,11 @@ export function Composer({
         {dict.supported && <button className={`mic ${dict.listening ? "on" : ""}`} onClick={dict.toggle} aria-label={dict.listening ? "Stop dictation" : "Start dictation"} type="button">
           <Icon name={dict.listening ? "stop" : "mic"} size={28} />
         </button>}
+        <button className="photo to-calendar" onClick={() => save(true)} disabled={!live.trim() || Boolean(reading)} aria-label="Save and add to calendar" type="button">
+          <Icon name="calendar" size={24} />
+        </button>
         </div>
-        <span className="muted small" role="status">{reading ? <span className="pulse">{reading}</span> : problem ? problem : draft.image && !dict.listening ? "Check the text, then save." : dict.listening ? "Listening. Tap to stop." : dict.problem || (dict.supported ? "Tap to talk, or add a picture" : "Use the mic on your keyboard to talk")}</span>
+        <span className="muted small" role="status">{reading ? <span className="pulse">{reading}</span> : problem ? problem : draft.image && !dict.listening ? "Check the text, then save." : dict.listening ? "Listening. Tap to stop." : dict.problem || (dict.supported ? "Talk, add a picture, or put it in your calendar" : "Use the mic on your keyboard to talk")}</span>
       </div>
     </div>
   );

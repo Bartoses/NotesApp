@@ -9,11 +9,12 @@ export interface View {
   person: string | null;
   note: string | null; // open on top of the tab
   item: string | null; // to-do actions, on top of everything else
+  event?: string | null; // adding to the calendar, from "note:…", "item:…" or "suggestion:…"
   compose: boolean;
   menu?: boolean; // the side menu, open over a phone's screen
   level: Priority | null; // the priority being sorted or copied
 }
-const HOME: View = { tab: "today", project: null, person: null, note: null, item: null, compose: false, menu: false, level: null };
+const HOME: View = { tab: "today", project: null, person: null, note: null, item: null, event: null, compose: false, menu: false, level: null };
 const place = (v: View) => `${v.tab}|${v.project}|${v.person}`;
 
 /** Where you are in the app, kept in the browser's history so the phone's back swipe or button works. */

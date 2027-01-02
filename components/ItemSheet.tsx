@@ -14,12 +14,14 @@ export function ItemSheet({
   project,
   onChange,
   onOpenNote,
+  onEvent,
   onClose,
 }: {
   item: Item;
   project?: Project;
   onChange: (patch: Partial<Item>, message: string) => void;
   onOpenNote?: () => void;
+  onEvent: () => void;
   onClose: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -85,6 +87,11 @@ export function ItemSheet({
               </button>
             )}
           </>
+        )}
+        {open && (
+          <button className="action" onClick={onEvent} type="button">
+            <Icon name="calendar" size={20} /> Add to calendar
+          </button>
         )}
         {onOpenNote && (
           <button className="action" onClick={onOpenNote} type="button">

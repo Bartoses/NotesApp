@@ -1,6 +1,8 @@
 "use client";
-import { googleCalendarUrl, icsFile, mailtoUrl, sameTime } from "@/lib/calendar";
+import { googleCalendarUrl, mailtoUrl } from "@/lib/calendar";
 import { db } from "@/lib/db";
+import { CheckLine } from "./EventSheet";
+import { useAccounts, useCheck, type Side } from "./useCalendar";
 import { Icon } from "./icons";
 import { waitingUpdates } from "@/lib/updates";
 import { Paged } from "./Paged";
@@ -19,6 +21,44 @@ function when(s: Suggestion): string {
   return s.time ? `${day}, ${at.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : day;
 }
 
+/** One tap when all is clear; a warning first when the calendar already has it. */
+function EventButtons({ s, all, feed, account, onStatus, onEdit }: { s: Suggestion; all: Suggestion[]; feed: GoogleFeed | null; account: string; onStatus: (x: Suggestion["status"]) => void; onEdit: () => void }) {
+  const check = useCheck(s, all, feed);
+  const same = check.state === "done" && check.found?.kind === "same";
+  return (
+    <>
+      <CheckLine check={check} />
+      {check.state === "none" ? (
+        <button className="primary" onClick={onEdit} type="button">
+          Pick a date
+        </button>
+      ) : check.state === "checking" ? (
+        <button className="primary" disabled type="button">
+          Checking…
+        </button>
+      ) : same ? (
+        <button className="primary" onClick={() => onStatus("approved")} type="button">
+          OK, clear it
+        </button>
+      ) : (
+        <a className="btn primary" href={googleCalendarUrl(s, account)} target="_blank" rel="noreferrer" onClick={() => onStatus("approved")}>
+          Google Calendar
+        </a>
+      )}
+      {check.state !== "none" && (
+        <button onClick={onEdit} type="button">
+          Edit
+        </button>
+      )}
+      {!same && (
+        <button className="ghost" onClick={() => onStatus("rejected")} type="button">
+          Dismiss
+        </button>
+      )}
+    </>
+  );
+}
+
 export function Review({
   suggestions,
   about,
@@ -29,6 +69,8 @@ export function Review({
   onMsg,
   onOpenProject,
   onOpenNote,
+  onEvent,
+  sideOf,
 }: {
   suggestions: Suggestion[];
   about: About[];
@@ -39,24 +81,19 @@ export function Review({
   onMsg: (m: string) => void;
   onOpenProject: (id: string) => void;
   onOpenNote: (id: string) => void;
+  onEvent: (from: string) => void;
+  sideOf: (s: Suggestion) => Side;
 }) {
   const pending = suggestions.filter((s) => s.status === "pending" && s.kind !== "todo_update").sort((a, b) => (a.date ?? "9").localeCompare(b.date ?? "9"));
   const unsure = waitingUpdates(suggestions, items);
   const made = suggestions.filter((s) => s.kind === "todo_update" && s.status === "approved" && s.createdAt > Date.now() - 7 * 86400000).sort((a, b) => b.createdAt - a.createdAt);
   const newProjects = projects.filter((p) => p.isNew);
 
-  const taken = (s: Suggestion) => (s.kind === "calendar_event" ? sameTime(s, feed?.events ?? []) : undefined);
+  const accounts = useAccounts(feed);
 
   async function setStatus(s: Suggestion, status: Suggestion["status"]) {
     await (await db()).put("suggestions", { ...s, status });
     reload();
-  }
-  function downloadIcs(s: Suggestion) {
-    const blob = new Blob([icsFile(s)], { type: "text/calendar" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `${s.title.replace(/[^\w\- ]/g, "").slice(0, 40) || "event"}.ics`;
-    a.click();
   }
   async function keepAll() {
     const d = await db();
@@ -92,21 +129,13 @@ export function Review({
           <h2>{s.title}</h2>
           {s.to && <div className="muted small">To: {s.to}</div>}
           {s.location && <div className="muted small">{s.location}</div>}
-          {taken(s) && <div className="small taken">Already in your calendar at that time: {taken(s)!.title}</div>}
           <p className="pre details">{s.details}</p>
           <button className="link" onClick={() => onOpenNote(s.noteId)} type="button">
             See the note
           </button>
           <div className="row wrap">
             {s.kind === "calendar_event" ? (
-              <>
-                <a className="btn primary" href={googleCalendarUrl(s)} target="_blank" rel="noreferrer" onClick={() => setStatus(s, "approved")}>
-                  Google Calendar
-                </a>
-                <button onClick={() => (downloadIcs(s), setStatus(s, "approved"))} type="button">
-                  Apple Calendar
-                </button>
-              </>
+              <EventButtons s={s} all={suggestions} feed={feed} account={accounts.account(sideOf(s))} onStatus={(x) => setStatus(s, x)} onEdit={() => onEvent(`suggestion:${s.id}`)} />
             ) : (
               <>
                 <a className="btn primary" href={mailtoUrl(s)} onClick={() => setStatus(s, "approved")}>
@@ -117,9 +146,11 @@ export function Review({
                 </button>
               </>
             )}
-            <button className="ghost" onClick={() => setStatus(s, "rejected")} type="button">
-              Dismiss
-            </button>
+            {s.kind !== "calendar_event" && (
+              <button className="ghost" onClick={() => setStatus(s, "rejected")} type="button">
+                Dismiss
+              </button>
+            )}
           </div>
         </div>
       )}

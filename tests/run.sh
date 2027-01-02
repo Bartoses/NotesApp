@@ -39,7 +39,7 @@ lane() {
 if [ $# -gt 0 ]; then lane 5 "$@"; else
   # Mostly waiting on the browser, so six at a time is fine on four cores.
   lane 4 week talk cards simple &
-  lane 5 heads prio siri &
+  lane 5 heads prio siri event &
   lane 6 drive nav export &
   lane 7 mobile sort ui2 safety &
   lane 8 snow menu home sync cursor &

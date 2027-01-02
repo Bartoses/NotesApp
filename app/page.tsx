@@ -20,6 +20,8 @@ import { People } from "@/components/People";
 import { Projects } from "@/components/Projects";
 import { Review } from "@/components/Review";
 import { Settings } from "@/components/Settings";
+import { EventSheet } from "@/components/EventSheet";
+import type { Side } from "@/components/useCalendar";
 import { Export } from "@/components/Export";
 import { Sort } from "@/components/Sort";
 import { useFreshVersion } from "@/components/useFreshVersion";
@@ -31,11 +33,11 @@ import { Schedule } from "@/components/Schedule";
 import { todayISO, cachedCards, cachedGoogle, cachedWeather, drainQueue, passcode, prioritizeNote, refreshCards, refreshGoogle, refreshHeads, refreshWeather, refreshWeek } from "@/lib/brain";
 import type { Card } from "@/lib/cards";
 import { backAtWork, offWork, type GoogleFeed } from "@/lib/google";
-import { db, kvGet, kvSet } from "@/lib/db";
+import { db, kvGet, kvSet, uid } from "@/lib/db";
 import { syncNow } from "@/lib/sync";
 import { openSlots, REASONS, type Reason, type Slot } from "@/lib/week";
 import { putOff, waitingUpdates, withPatch } from "@/lib/updates";
-import type { Item, Note, Priority, Project } from "@/lib/types";
+import type { Item, Note, Priority, Project, Suggestion } from "@/lib/types";
 import type { Show } from "@/lib/area";
 import { pressingCount } from "@/lib/focus";
 import { useShow } from "@/components/useShow";
@@ -321,10 +323,32 @@ export default function Home() {
 
   const reviewCount = waitingUpdates(brain.suggestions, brain.items).length + brain.suggestions.filter((s) => s.status === "pending" && s.kind !== "todo_update").length + brain.projects.filter((p) => p.isNew).length + brain.about.filter(guessed).length;
   const note = openNote ? brain.notes.find((n) => n.id === openNote) : null;
+  const sideOf = (n: Note | undefined, i?: Item): Side => (brain.projects.find((p) => p.id === i?.projectId)?.area ?? n?.pinned?.area ?? n?.area) === "work" ? "work" : "personal";
+  /** What the calendar form starts with. It fills in further as SB works out a new note; what the user typed wins. */
+  const eventStart = (): { start: Suggestion; side: Side; filling?: boolean } | null => {
+    const [kind, id] = (view.event ?? "").split(":");
+    if (kind === "suggestion") {
+      const s = brain.suggestions.find((x) => x.id === id);
+      return s ? { start: s, side: sideOf(brain.notes.find((n) => n.id === s.noteId)) } : null;
+    }
+    const i = kind === "item" ? brain.items.find((x) => x.id === id) : undefined;
+    const n = brain.notes.find((x) => x.id === (i?.noteId ?? id));
+    if (!i && !n) return null;
+    // SB may have worked the details out already.
+    const s = !i && brain.suggestions.find((x) => x.noteId === id && x.kind === "calendar_event" && x.status === "pending");
+    if (s) return { start: s, side: sideOf(n) };
+    const filling = !i && online && (n?.status === "pending" || n?.status === "processing");
+    const due = i ? i.due : brain.items.filter((x) => x.noteId === id && x.status === "open" && x.due).map((x) => x.due!).sort()[0];
+    const body = n?.body.trim() ?? "";
+    const details = i ? "" : body.startsWith(n!.title) ? body.slice(n!.title.length).trim() : body === n!.title ? "" : body;
+    return { start: { id: uid(), noteId: n?.id ?? "", kind: "calendar_event", title: i?.text ?? n!.title, details: details.slice(0, 1500), date: due ?? null, time: null, durationMinutes: 60, location: null, status: "pending", createdAt: Date.now() }, side: sideOf(n, i), filling };
+  };
+  const event = view.event ? eventStart() : null;
+  const addEvent = (from: string) => nav({ event: from, item: null }, Boolean(view.item));
   const item = view.item ? brain.items.find((i) => i.id === view.item) : null;
   const wide = useWide();
   const [menuOpen, flipMenu] = useOpen("sb-menu");
-  const overlay = Boolean(note || item || (view.menu && !wide));
+  const overlay = Boolean(note || item || event || (view.menu && !wide));
   useEffect(() => {
     if (!overlay) return;
     const key = (e: KeyboardEvent) => e.key === "Escape" && back();
@@ -524,7 +548,7 @@ export default function Home() {
         ) : tab === "people" ? (
           <People items={filtered.items} projects={brain.projects} selected={person} onSelect={(p) => (p ? nav({ person: p }) : back())} onToggle={toggle} onOpenItem={openItem} />
         ) : tab === "review" ? (
-          <Review feed={feed} about={brain.about} suggestions={brain.suggestions} items={brain.items} onMsg={msg} projects={brain.projects} reload={reload} onOpenProject={goProject} onOpenNote={setOpenNote} />
+          <Review feed={feed} about={brain.about} suggestions={brain.suggestions} items={brain.items} onMsg={msg} projects={brain.projects} reload={reload} onOpenProject={goProject} onOpenNote={setOpenNote} onEvent={addEvent} sideOf={(s) => sideOf(brain.notes.find((n) => n.id === s.noteId))} />
         ) : tab === "snow" ? (
           <Snow weather={weather} onBack={back} />
         ) : tab === "about" ? (
@@ -560,7 +584,7 @@ export default function Home() {
       </main>
 
       {note && (
-        <NoteDetail note={note} suggestions={brain.suggestions} items={brain.items} projects={brain.projects} onClose={back} onToggle={toggle} onOpenItem={openItem} onOpenProject={goProject} onPrioritize={(p) => prioritize(note.id, p)} reload={reload} onMsg={msg} />
+        <NoteDetail note={note} suggestions={brain.suggestions} items={brain.items} projects={brain.projects} onClose={back} onToggle={toggle} onOpenItem={openItem} onOpenProject={goProject} onPrioritize={(p) => prioritize(note.id, p)} onEvent={() => addEvent(`note:${note.id}`)} reload={reload} onMsg={msg} />
       )}
 
       {item && (
@@ -568,6 +592,7 @@ export default function Home() {
           item={item}
           project={brain.projects.find((p) => p.id === item.projectId)}
           onClose={back}
+          onEvent={() => addEvent(`item:${item.id}`)}
           onOpenNote={!note && brain.notes.some((n) => n.id === item.noteId) ? () => nav({ note: item.noteId, item: null }, true) : undefined}
           onChange={(patch, message) => {
             back();
@@ -576,7 +601,22 @@ export default function Home() {
         />
       )}
 
-      {toast && !composing && !item && (
+      {event && (
+        <EventSheet
+          key={view.event}
+          {...event}
+          suggestions={brain.suggestions}
+          feed={feed}
+          onClose={back}
+          onDone={(m) => {
+            back();
+            reload();
+            msg(m);
+          }}
+        />
+      )}
+
+      {toast && !composing && !item && !event && (
         <div className="toast" role="status" onClick={() => ((toastRef.current = null), setToast(null))}>
           <span className="grow">{toast}</span>
           {(undo || undoWith) && (
@@ -597,9 +637,10 @@ export default function Home() {
           notes={brain.notes}
           online={online}
           onClose={back}
-          onSaved={(m) => {
-            back();
-            reload();
+          onSaved={(m, eventFor) => {
+            if (eventFor) nav({ compose: false, event: `note:${eventFor}` }, true);
+            else back();
+            void reload();
             msg(m);
           }}
         />

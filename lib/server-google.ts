@@ -296,3 +296,21 @@ export async function feed(from: Date): Promise<GoogleFeed> {
   out.emails.sort((a, b) => b.at - a.at);
   return out;
 }
+
+export async function day(from: Date, to: Date) {
+  const out = { events: [] as GoogleEvent[], accounts: [] as string[], failed: [] as string[] };
+  await Promise.all(
+    (await accounts())
+      .filter((a) => a.scope.includes(CAL))
+      .map(async (a) => {
+        try {
+          out.events.push(...(await events(a.email, await accessToken(a), from, to)));
+          out.accounts.push(a.email);
+        } catch {
+          out.failed.push(a.email);
+        }
+      }),
+  );
+  out.events = [...new Map(out.events.map((e) => [e.id, e])).values()];
+  return out;
+}

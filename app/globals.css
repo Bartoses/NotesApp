@@ -630,5 +630,23 @@ button.small { min-height: 40px; padding: 8px 16px; }
 /* Pictures in a note */
 .foot-buttons { display: grid; grid-template-columns: 52px auto 52px; align-items: center; gap: 20px; }
 .photo { grid-column: 1; width: 52px; height: 52px; padding: 0; border-radius: 50%; justify-content: center; color: var(--accent); }
-.foot-buttons .photo:only-child { grid-column: 2; }
+.foot-buttons .to-calendar { grid-column: 3; }
+.foot-buttons:not(:has(.mic)) { grid-template-columns: 52px 52px; }
+.foot-buttons:not(:has(.mic)) .to-calendar { grid-column: 2; }
 .taken { color: var(--soon); font-weight: 600; margin-top: 4px; }
+
+/* Add to calendar */
+.event-form { display: flex; flex-direction: column; gap: 12px; }
+.event-form .actions-head { margin-bottom: 0; align-items: center; }
+.event-form .actions-head .icon-btn { margin: -8px -8px -8px 0; }
+.event-form input, .event-form select, .event-form textarea { width: 100%; min-width: 0; margin: 0; }
+.event-form .big { margin-top: 0; }
+.event-when, .event-where { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.event-where { grid-template-columns: minmax(104px, 1fr) minmax(0, 2fr); }
+.event-form > * { flex: none; }
+.event-form .seg button { min-height: 40px; }
+.event-form .btn:not(.primary) { color: var(--text); }
+@media (max-height: 600px) { .event-form { gap: 8px; } .event-form .actions-head .icon-btn { margin-block: -12px; } .event-form .primary { position: sticky; bottom: 0; } .event-when input { padding-inline: 8px; } }
+.event-when .small { display: block; margin-bottom: 4px; }
+.suggestion .taken { width: 100%; }
+@media (max-width: 374px) { .roomy { display: none; } }

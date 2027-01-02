@@ -1,6 +1,7 @@
 // Turns the AI's answer into records. Shared by the app and by notes captured through Siri.
 import type { ProcessedNote } from "./schema";
 import type { Item, Note, Project, Suggestion } from "./types";
+import { sameEvent } from "./calendar";
 import { planUpdates } from "./updates";
 
 const COLORS = ["#2f7d64", "#3b7ea6", "#c08a2d", "#b4553a", "#7a6bb0", "#5f8f3e", "#b05c86", "#4d6f8f"];
@@ -51,6 +52,9 @@ export function planNote(note: Note, p: ProcessedNote, known: Known, uid: () => 
   const byId = new Map(known.items.map((i) => [i.id, i]));
   const mine = known.items.filter((i) => i.noteId === note.id);
   const sugs = known.suggestions.filter((s) => s.noteId === note.id);
+  // Never suggest an event twice: not one already added or waiting from any note, nor one turned down from this note.
+  const taken = known.suggestions.filter((s) => s.kind === "calendar_event" && (s.status === "approved" || (s.noteId === note.id ? s.status === "rejected" : s.status === "pending")));
+  const events = p.suggestions.filter((s, n) => s.kind !== "calendar_event" || !(taken.some((k) => sameEvent(k, s) || (k.noteId === note.id && k.status === "approved" && k.date === s.date && k.time === s.time)) || p.suggestions.slice(0, n).some((k) => k.kind === s.kind && sameEvent(k, s))));
   const earlier = sugs.filter((s) => s.kind === "todo_update" && s.status !== "pending");
   const save = new Map<string, Item>();
   const kept = new Set<string>();
@@ -122,7 +126,7 @@ export function planNote(note: Note, p: ProcessedNote, known: Known, uid: () => 
     items: [...save.values()],
     removeItems,
     removeSuggestions: sugs.filter((s) => s.status === "pending").map((s) => s.id),
-    suggestions: [...p.suggestions.map((s): Suggestion => ({ id: uid(), noteId: note.id, ...s, status: "pending", createdAt: now })), ...repeats, ...said.suggestions],
+    suggestions: [...events.map((s): Suggestion => ({ id: uid(), noteId: note.id, ...s, status: "pending", createdAt: now })), ...repeats, ...said.suggestions],
     note: {
       ...note,
       title: p.title || note.title,
