@@ -153,6 +153,7 @@ async function drain(onChange?: () => void): Promise<{ processed: number; error?
             timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
             projects: projects.map((p) => ({ name: p.name, area: p.area, description: p.description })),
             people: await knownPeople(),
+            image: note.source === "image",
             open,
             chosen: note.pinned && {
               projects: projects.filter((p) => note.pinned!.projects.includes(p.id)).map((p) => p.name),

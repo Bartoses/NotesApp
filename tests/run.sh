@@ -21,7 +21,7 @@ lane() {
   sed -i -E "s#\b310([01])\b#3${n}0\1#g; s#\b40([13456])0\b#4${n}\10#g; s#\bneon\b#lane$n#g; s#/tmp/sbpg#$WORK/pg#g; s#\b5499\b#5498#g" "$L"/*.js "$L"/mock/*.js
   for t in "$@"; do
     psql -h "$WORK/pg" -p 5498 -U postgres -qAt -d postgres -c "drop database if exists lane$n with (force)" -c "create database lane$n" 2>/dev/null
-    rm -f "$L"/mock/{next.json,heads.json,process-calls,heads-calls,heads-request.json,week.json,week-calls,week-request.json} "$L/fail"
+    rm -f "$L"/mock/{next.json,heads.json,process-calls,heads-calls,heads-request.json,week.json,week-calls,week-request.json,image.json,image-calls,image-request.json} "$L/fail"
     local pids=() env=(SB_WEATHER_MOCK=http://localhost:4${n}60 WEATHER_HOME=39.741,-104.993 ANTHROPIC_API_KEY=test ANTHROPIC_BASE_URL=http://localhost:4${n}10 APP_PASSCODE=abcd SB_SECRET=$(printf 'ab%.0s' $(seq 32)) DATABASE_URL=postgres://postgres@127.0.0.1:5498/lane$n NODE_EXTRA_CA_CERTS="$L/tls.pem" SB_PUSH_MOCK=https://localhost:4${n}40/ CRON_SECRET=cronsecret GOOGLE_CLIENT_ID=id GOOGLE_CLIENT_SECRET=sec SB_GOOGLE_MOCK=http://localhost:4${n}30)
     for m in mock/server gmock pmock mbox wmock; do FAIL_FLAG="$L/fail" node "$L/$m.js" >/dev/null 2>&1 & pids+=($!); done
     local cards=(); case $t in nav|cards|simple|home|menu|things|off|mobile) cards=(HOME_CARDS_URL=https://localhost:4${n}50 HOME_CARDS_ANON_KEY=anon-test);; esac
@@ -43,7 +43,7 @@ if [ $# -gt 0 ]; then lane 5 "$@"; else
   lane 6 drive nav export &
   lane 7 mobile sort ui2 safety &
   lane 8 snow menu home sync cursor &
-  lane 9 things off g mail &
+  lane 9 things off g mail image &
   wait
 fi
 [ ! -s "$WORK/failed" ] && echo "All passed." || { echo "Failed: $(tr '\n' ' ' <"$WORK/failed")"; exit 1; }

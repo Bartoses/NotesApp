@@ -49,6 +49,7 @@ export const ProcessedNoteSchema = z.object({
         date: z.string().nullable().describe("YYYY-MM-DD or null"),
         time: z.string().nullable().describe("HH:MM 24h or null"),
         durationMinutes: z.number().nullable(),
+        location: z.string().nullable().describe("Where an event is: place name and address as given, else null"),
         to: z.string().nullable().describe("Recipient name for emails, else null"),
       }),
     )
@@ -75,5 +76,6 @@ export interface ProcessRequest {
   projects: { name: string; area: "work" | "personal"; description?: string }[];
   people: string[];
   open?: OpenItem[];
+  image?: boolean; // the text was read from a picture
   chosen?: { projects: string[]; area?: "work" | "personal" };
 }

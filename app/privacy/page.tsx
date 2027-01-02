@@ -6,7 +6,7 @@ export default function Privacy() {
   return (
     <main className="legal">
       <h1>SB privacy policy</h1>
-      <p className="muted">Last updated December 24, 2026</p>
+      <p className="muted">Last updated January 2, 2027</p>
       <p>SB is a private notes app used only by its owner. It is not offered to the public, has no ads and no tracking, and never sells data.</p>
 
       <h2>What SB reads from Google</h2>
@@ -28,6 +28,7 @@ export default function Privacy() {
         <li>Files from Google Drive and whole emails are not stored by SB.</li>
         <li>Google sign-in access, notes and to-dos are stored encrypted in a private database hosted by Neon. The app runs on Vercel.</li>
         <li>When the owner asks SB a question or saves a note, and once a day to look for things worth pointing out, the text needed is sent to Anthropic&apos;s Claude API to produce the answer.</li>
+        <li>A picture the owner adds to a note is sent to Claude to read its text. SB keeps the text, not the picture.</li>
         <li>The owner can let a work assistant read work notes and to-dos and, if turned on, add and change them. Nothing from Google is included in that.</li>
         <li>If the morning summary is on, it is sent encrypted through the phone maker&apos;s or browser&apos;s notification service.</li>
       </ul>

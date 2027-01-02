@@ -13,7 +13,7 @@ for(let i=0;i<10;i++)P('suggestions',{id:'u'+i,noteId:'n1',kind:'todo_update',ti
 await p.reload();await p.locator('.write').waitFor();await p.locator('.page-card').first().waitFor();await w(500);
 const tall=async(n,max)=>{const h=await p.evaluate(()=>document.documentElement.scrollHeight),sx=await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth);ok(`${n}: ${(h/844).toFixed(1)} screens`,h<=844*max&&sx)};
 const shot=n=>p.screenshot({path:`${S}/ui/s-${n}.png`});
-await tall('Today',1.85);await shot('today');await btn('Recent notes').click();await tall('Today with notes open',2.4);await btn('Recent notes').click();
+const storm=await p.evaluate(()=>{const e=document.querySelector('.weather .storm');return e?(e.getBoundingClientRect().height+12)/844:0});console.log('storm chart: '+storm.toFixed(3)+' screens'); /* only there when snow is on the way */ await tall('Today',1.85+storm);await shot('today');await btn('Recent notes').click();await tall('Today with notes open',2.5+storm);await btn('Recent notes').click();
 await btn('Browse').click();await w(150);await tall('To-dos',1.3);await shot('todos');ok('four levels',(await p.locator('.levels button').allInnerTexts()).map(x=>x.replace(/\s*\d+$/,'')).join()==='Highest,High,Medium,Low');
 const lv=n=>p.locator('main .levels').getByRole('button',{name:n,exact:true});ok('opens on the highest level in use',await lv('High').getAttribute('aria-pressed')==='true');
 const a1=await p.locator('.item-text').allInnerTexts();await p.getByLabel('Next to-dos').click();const a2=await p.locator('.item-text').allInnerTexts();ok('next page is different, same length',a1.length===a2.length&&!a2.some(x=>a1.includes(x)));

@@ -17,7 +17,7 @@ export interface Note {
   body: string; // secrets already removed
   createdAt: number;
   updatedAt: number;
-  source: "typed" | "dictated" | "apple-notes" | "import" | "email" | "siri" | "heads-up" | "cursor";
+  source: "typed" | "dictated" | "apple-notes" | "import" | "email" | "siri" | "heads-up" | "cursor" | "image";
   status: "pending" | "processing" | "processed" | "error";
   error?: string;
   summary?: string;
@@ -31,6 +31,9 @@ export interface Note {
   outages?: number; // times the AI couldn't be reached; keeps trying, less and less often
   retryAt?: number; // not before this time
 }
+
+/** Notes an assistant that can act never sees: their words came from other people, or they may draw on personal things. */
+export const PRIVATE_SOURCES: Note["source"][] = ["email", "image", "heads-up"];
 
 export interface Item {
   id: string;
@@ -80,6 +83,7 @@ export interface Suggestion {
   date?: string | null; // YYYY-MM-DD
   time?: string | null; // HH:MM 24h
   durationMinutes?: number | null;
+  location?: string | null;
   to?: string | null;
   by?: "cursor"; // made by the work assistant, not heard in a note
   status: "pending" | "approved" | "rejected";

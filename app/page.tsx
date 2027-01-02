@@ -524,7 +524,7 @@ export default function Home() {
         ) : tab === "people" ? (
           <People items={filtered.items} projects={brain.projects} selected={person} onSelect={(p) => (p ? nav({ person: p }) : back())} onToggle={toggle} onOpenItem={openItem} />
         ) : tab === "review" ? (
-          <Review about={brain.about} suggestions={brain.suggestions} items={brain.items} onMsg={msg} projects={brain.projects} reload={reload} onOpenProject={goProject} onOpenNote={setOpenNote} />
+          <Review feed={feed} about={brain.about} suggestions={brain.suggestions} items={brain.items} onMsg={msg} projects={brain.projects} reload={reload} onOpenProject={goProject} onOpenNote={setOpenNote} />
         ) : tab === "snow" ? (
           <Snow weather={weather} onBack={back} />
         ) : tab === "about" ? (

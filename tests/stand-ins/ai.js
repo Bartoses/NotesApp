@@ -36,6 +36,13 @@ http.createServer((req, res) => {
   req.on('data', c => body += c);
   req.on('end', () => {
     const j = JSON.parse(body || '{}');
+    if (/This is called Read image/.test(JSON.stringify(j.system||''))) {
+      fs.appendFileSync(__dirname+'/image-calls','x'); fs.writeFileSync(__dirname+'/image-request.json',JSON.stringify(j));
+      const f=__dirname+'/image.json', text=fs.existsSync(f)?fs.readFileSync(f,'utf8'):'{"text":""}';
+      return setTimeout(()=>{ if (text==='fail') { res.writeHead(400,{'content-type':'application/json'}); return res.end('{"type":"error","error":{"type":"invalid_request_error","message":"boom"}}'); }
+      res.writeHead(200,{'content-type':'text/event-stream'}); const ev=(t,d)=>res.write('event: '+t+'\ndata: '+JSON.stringify({type:t,...d})+'\n\n');
+      ev('message_start',{message:{id:'m',type:'message',role:'assistant',model:j.model,content:[],stop_reason:null,usage:{input_tokens:1,output_tokens:1}}}); ev('content_block_start',{index:0,content_block:{type:'text',text:''}}); ev('content_block_delta',{index:0,delta:{type:'text_delta',text}}); ev('content_block_stop',{index:0}); ev('message_delta',{delta:{stop_reason:'end_turn'},usage:{output_tokens:20}}); ev('message_stop',{}); res.end(); },700);
+    }
     if (/This is called My week/.test(JSON.stringify(j.system||''))) {
       fs.appendFileSync(__dirname+'/week-calls','x'); fs.writeFileSync(__dirname+'/week-request.json',JSON.stringify(j));
       const wf=__dirname+'/week.json', text=fs.existsSync(wf)?fs.readFileSync(wf,'utf8'):'{"slots":[]}';
@@ -77,8 +84,9 @@ http.createServer((req, res) => {
     const nx = __dirname + '/next.json';
     if (fs.existsSync(nx)) {
       const n = JSON.parse(fs.readFileSync(nx)); const txt = JSON.stringify(j.messages); const ref = t => { const m = [...txt.matchAll(/\\n(t\d+): (.*?)(?=\\n)/g)].find(m => m[2].includes(t)); return m ? m[1] : 't999'; };
-      reply = { ...out, title: n.title || 'Quick update', projects: n.projects || [out.projects[0]], suggestions: [], items: (n.items || []).map(i => ({ ...out.items[1], ...i, existing: i.existing ? ref(i.existing) : null })), updates: (n.updates || []).map(u => ({ date: null, sure: true, quote: 'as said', ...u, id: ref(u.id) })) };
+      reply = { ...out, title: n.title || 'Quick update', projects: n.projects || [out.projects[0]], suggestions: n.suggestions || [], items: (n.items || []).map(i => ({ ...out.items[1], ...i, existing: i.existing ? ref(i.existing) : null })), updates: (n.updates || []).map(u => ({ date: null, sure: true, quote: 'as said', ...u, id: ref(u.id) })) };
     }
+    reply.suggestions = reply.suggestions.map(x => ({ location: null, to: null, ...x }));
     if (j.stream) { res.writeHead(200,{'content-type':'text/event-stream'}); const ev=(t,d)=>res.write('event: '+t+'\ndata: '+JSON.stringify({type:t,...d})+'\n\n'); ev('message_start',{message:{id:'m',type:'message',role:'assistant',model:j.model,content:[],stop_reason:null,usage:{input_tokens:1,output_tokens:1}}}); ev('content_block_start',{index:0,content_block:{type:'text',text:''}}); ev('content_block_delta',{index:0,delta:{type:'text_delta',text:JSON.stringify(reply)}}); ev('content_block_stop',{index:0}); ev('message_delta',{delta:{stop_reason:'end_turn'},usage:{output_tokens:20}}); ev('message_stop',{}); return res.end(); }
     res.writeHead(200, { 'content-type': 'application/json' });
     res.end(JSON.stringify({ id: 'msg_2', type: 'message', role: 'assistant', model: j.model, content: [{ type: 'text', text: JSON.stringify(out) }], stop_reason: 'end_turn', usage: { input_tokens: 10, output_tokens: 10 } }));

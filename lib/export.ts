@@ -1,6 +1,6 @@
 // Turns part of the brain into short plain text for another assistant: copied by hand, or read by the work connection.
 import { byImportance, onList } from "./focus";
-import { PRIORITIES, type Area, type Item, type Note, type Priority, type Project } from "./types";
+import { PRIORITIES, PRIVATE_SOURCES, type Area, type Item, type Note, type Priority, type Project } from "./types";
 
 export interface Pick {
   area: "all" | Area;
@@ -45,7 +45,7 @@ export function exportText({ notes, items, projects }: Brain, pick: Pick, now = 
   // Emails were written by other people, so their text never goes to an assistant that can act. Heads up may draw on personal things.
   const words = pick.text
     ? notes
-        .filter((n) => n.source !== "email" && n.source !== "heads-up" && noteIn(n) && n.createdAt >= since && (!pick.project || n.projects.includes(pick.project)))
+        .filter((n) => !PRIVATE_SOURCES.includes(n.source) && noteIn(n) && n.createdAt >= since && (!pick.project || n.projects.includes(pick.project)))
         .filter((n) => !pick.level || todos.some((i) => i.noteId === n.id))
         .sort((a, b) => b.createdAt - a.createdAt)
         .slice(0, MAX_NOTES)

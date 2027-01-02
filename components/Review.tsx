@@ -1,5 +1,5 @@
 "use client";
-import { googleCalendarUrl, icsFile, mailtoUrl } from "@/lib/calendar";
+import { googleCalendarUrl, icsFile, mailtoUrl, sameTime } from "@/lib/calendar";
 import { db } from "@/lib/db";
 import { Icon } from "./icons";
 import { waitingUpdates } from "@/lib/updates";
@@ -7,6 +7,7 @@ import { Paged } from "./Paged";
 import { Updates } from "./Updates";
 import { guessed, type About } from "@/lib/about";
 import { Noticed } from "./About";
+import type { GoogleFeed } from "@/lib/google";
 import type { Item, Project, Suggestion } from "@/lib/types";
 
 function when(s: Suggestion): string {
@@ -23,6 +24,7 @@ export function Review({
   about,
   items,
   projects,
+  feed,
   reload,
   onMsg,
   onOpenProject,
@@ -32,6 +34,7 @@ export function Review({
   about: About[];
   items: Item[];
   projects: Project[];
+  feed: GoogleFeed | null;
   reload: () => void;
   onMsg: (m: string) => void;
   onOpenProject: (id: string) => void;
@@ -41,6 +44,8 @@ export function Review({
   const unsure = waitingUpdates(suggestions, items);
   const made = suggestions.filter((s) => s.kind === "todo_update" && s.status === "approved" && s.createdAt > Date.now() - 7 * 86400000).sort((a, b) => b.createdAt - a.createdAt);
   const newProjects = projects.filter((p) => p.isNew);
+
+  const taken = (s: Suggestion) => (s.kind === "calendar_event" ? sameTime(s, feed?.events ?? []) : undefined);
 
   async function setStatus(s: Suggestion, status: Suggestion["status"]) {
     await (await db()).put("suggestions", { ...s, status });
@@ -86,6 +91,8 @@ export function Review({
           </div>
           <h2>{s.title}</h2>
           {s.to && <div className="muted small">To: {s.to}</div>}
+          {s.location && <div className="muted small">{s.location}</div>}
+          {taken(s) && <div className="small taken">Already in your calendar at that time: {taken(s)!.title}</div>}
           <p className="pre details">{s.details}</p>
           <button className="link" onClick={() => onOpenNote(s.noteId)} type="button">
             See the note

@@ -1,6 +1,7 @@
 "use client";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { createNote } from "@/lib/brain";
+import { readPicture } from "@/lib/images";
 import { buildIndex, guess } from "@/lib/live";
 import type { Area, Item, Note, Priority, Project } from "@/lib/types";
 import type { useDictation } from "./hooks";
@@ -10,6 +11,7 @@ import { Icon } from "./icons";
 export interface Draft {
   text: string;
   spoken: boolean;
+  image?: boolean; // some of it was read from a picture
   picked: string[]; // projects the user chose
   removed: string[]; // guesses the user rejected
   area?: Area;
@@ -40,6 +42,9 @@ export function Composer({
   onSaved: (msg: string) => void;
 }) {
   const [picking, setPicking] = useState(false);
+  const [reading, setReading] = useState(""); // what SB is doing with the pictures
+  const [problem, setProblem] = useState("");
+  const files = useRef<HTMLInputElement>(null);
   const saving = useRef(false);
   const area = useRef<HTMLTextAreaElement>(null);
   const index = useMemo(() => buildIndex(projects, items, notes), [projects, items, notes]);
@@ -60,16 +65,35 @@ export function Composer({
     if (dict.listening && area.current) area.current.scrollTop = area.current.scrollHeight;
   }, [live, dict.listening]);
 
+  async function addPictures(list: File[]) {
+    const pics = list.filter((f) => f.type.startsWith("image/")).slice(0, 10);
+    if (reading || !list.length) return;
+    setProblem(pics.length ? "" : "SB can only read pictures here.");
+    const problems: string[] = [];
+    for (const [n, pic] of pics.entries()) {
+      setReading(pics.length > 1 ? `Reading picture ${n + 1} of ${pics.length}…` : "Reading your picture…");
+      try {
+        const text = await readPicture(pic);
+        // Personal unless the user says otherwise, so a private screenshot never reaches the work assistant.
+        setDraft((d) => ({ ...d, text: [d.text.trimEnd(), text].filter(Boolean).join("\n\n"), image: true, area: d.area ?? "personal" }));
+      } catch (e) {
+        problems.push(e instanceof Error ? e.message : "SB couldn't read that picture.");
+      }
+    }
+    setReading("");
+    setProblem([...new Set(problems)].join(" "));
+  }
+
   async function save() {
     const text = live.trim();
-    if (!text || saving.current) return;
+    if (!text || reading || saving.current) return;
     saving.current = true;
     if (dict.listening) dict.cancel(); // the words still being heard are already in `text`
     try {
       const pinned = draft.picked.length || draft.area || draft.priority ? { projects: draft.picked, area: draft.area, priority: draft.priority } : undefined;
-      const { removed } = await createNote(text, draft.spoken ? "dictated" : "typed", undefined, undefined, { projects: themes.map((p) => p.id), area: shownArea, pinned });
+      const { removed } = await createNote(text, draft.image ? "image" : draft.spoken ? "dictated" : "typed", undefined, undefined, { projects: themes.map((p) => p.id), area: shownArea, pinned });
       setDraft(EMPTY_DRAFT);
-      let msg = online ? "Saved. SB is pulling out your to-dos." : "Saved on this phone. SB will organize it when you're back online.";
+      let msg = online ? draft.image ? "Saved. Dates will be in Review in a moment." : "Saved. SB is pulling out your to-dos." : "Saved on this phone. SB will organize it when you're back online.";
       if (removed.length) msg += ` Removed ${removed.length} secret${removed.length > 1 ? "s" : ""} (${[...new Set(removed.map((r) => r.label))].join(", ")}). Replace them if they were real.`;
       onSaved(msg);
     } finally {
@@ -85,13 +109,23 @@ export function Composer({
     );
 
   return (
-    <div className="composer" role="dialog" aria-label="New note">
+    <div
+      className="composer"
+      role="dialog"
+      aria-label="New note"
+      onDragOver={(e) => e.dataTransfer.types.includes("Files") && e.preventDefault()}
+      onDrop={(e) => {
+        if (!e.dataTransfer.files.length) return;
+        e.preventDefault();
+        void addPictures([...e.dataTransfer.files]);
+      }}
+    >
       <header className="top">
         <button className="icon-btn" onClick={onClose} aria-label="Close, keep draft" type="button">
           <Icon name="close" />
         </button>
         <span className="muted small">{live.trim() ? "Draft saved" : "New note"}</span>
-        <button className="primary" onClick={save} disabled={!live.trim()} type="button">
+        <button className="primary" onClick={save} disabled={!live.trim() || Boolean(reading)} type="button">
           Save
         </button>
       </header>
@@ -106,6 +140,12 @@ export function Composer({
         }}
         placeholder={dict.listening ? "Listening…" : "What's on your mind? You can also say what's done."}
         aria-label="Note"
+        onPaste={(e) => {
+          const pics = [...e.clipboardData.files].filter((f) => f.type.startsWith("image/"));
+          if (!pics.length || e.clipboardData.getData("text/plain")) return; // copied text often brings a picture of itself
+          e.preventDefault();
+          void addPictures(pics);
+        }}
         onKeyDown={(e) => {
           if ((e.metaKey || e.ctrlKey) && e.key === "Enter") save();
           if (e.key === "Escape") onClose();
@@ -156,10 +196,26 @@ export function Composer({
         </button>
       </div>
       <div className="composer-foot">
+        <input
+          ref={files}
+          type="file"
+          accept="image/*"
+          multiple
+          hidden
+          onChange={(e) => {
+            void addPictures([...(e.target.files ?? [])]);
+            e.target.value = "";
+          }}
+        />
+        <div className="foot-buttons">
+        <button className="photo" onClick={() => files.current?.click()} disabled={Boolean(reading)} aria-label="Add a picture" type="button">
+          <Icon name="image" size={24} />
+        </button>
         {dict.supported && <button className={`mic ${dict.listening ? "on" : ""}`} onClick={dict.toggle} aria-label={dict.listening ? "Stop dictation" : "Start dictation"} type="button">
           <Icon name={dict.listening ? "stop" : "mic"} size={28} />
         </button>}
-        <span className="muted small">{dict.listening ? "Listening. Tap to stop." : dict.problem || (dict.supported ? "Tap to talk" : "Use the mic on your keyboard to talk")}</span>
+        </div>
+        <span className="muted small" role="status">{reading ? <span className="pulse">{reading}</span> : problem ? problem : draft.image && !dict.listening ? "Check the text, then save." : dict.listening ? "Listening. Tap to stop." : dict.problem || (dict.supported ? "Tap to talk, or add a picture" : "Use the mic on your keyboard to talk")}</span>
       </div>
     </div>
   );

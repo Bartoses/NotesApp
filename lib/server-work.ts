@@ -5,7 +5,7 @@ import { load } from "./server-capture";
 import { encrypt } from "./server-crypto";
 import { query, same, sign } from "./server-db";
 import { callSync } from "./server-sync";
-import type { Item, Note, Priority, Project, Suggestion, TodoUpdate } from "./types";
+import { PRIVATE_SOURCES, type Item, type Note, type Priority, type Project, type Suggestion, type TodoUpdate } from "./types";
 import { apply, patchFor, realDay } from "./updates";
 
 // A key for one work assistant. It reads work to-dos and notes and, if the user turns that on, adds and changes them. Never anything personal, and it never deletes.
@@ -32,10 +32,10 @@ export async function checkWorkKey(key: string): Promise<{ write: boolean } | nu
 /** Turns "may add and change work to-dos" on or off. The key itself stays the same. */
 export const setWorkWrite = (on: boolean) => query("update sb.work_key set can_write = $1", [on]);
 
-/** What the work assistant may see: work only, and nothing that came from an email or from Heads up. About me and Heads up themselves are never loaded here. */
+/** What the work assistant may see: work only, and nothing that came from an email, a picture or Heads up. About me and Heads up themselves are never loaded here. */
 async function visible(seqs?: Map<string, number>) {
   const [notes, items, projects] = await Promise.all([load<Note>("notes"), load<Item>("items", seqs), load<Project>("projects")]);
-  const hidden = new Set(notes.filter((n) => n.source === "email" || n.source === "heads-up").map((n) => n.id));
+  const hidden = new Set(notes.filter((n) => PRIVATE_SOURCES.includes(n.source)).map((n) => n.id));
   const shown = notes.filter((n) => !hidden.has(n.id));
   const { itemIn } = within({ notes: shown, projects }, "work");
   return { notes: shown, items: items.filter((i) => !hidden.has(i.noteId) && itemIn(i)), projects, work: projects.filter((p) => p.area === "work") };
