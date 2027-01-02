@@ -20,6 +20,7 @@ import { People } from "@/components/People";
 import { Projects } from "@/components/Projects";
 import { Review } from "@/components/Review";
 import { Settings } from "@/components/Settings";
+import { FoundSheet } from "@/components/FoundSheet";
 import { EventSheet } from "@/components/EventSheet";
 import { useAccounts, type Side } from "@/components/useCalendar";
 import { addToCalendar, takeBack, type Added } from "@/lib/add";
@@ -407,12 +408,52 @@ export default function Home() {
     }
     await settled(from, e, `Added: ${e.title}, ${new Date(`${e.date}T${e.time ?? "12:00"}`).toLocaleString([], { weekday: "short", ...(e.time ? { hour: "numeric", minute: "2-digit" } : {}) })}.`, added);
   }
-  const event = view.event ? eventStart() : null;
+  const waiting = (noteId: string) => brain.suggestions.filter((s) => s.noteId === noteId && s.kind === "calendar_event" && s.status === "pending").sort((a, b) => `${a.date ?? "9"}${a.time ?? ""}`.localeCompare(`${b.date ?? "9"}${b.time ?? ""}`));
+  const foundIn = view.event?.startsWith("found:") ? brain.notes.find((n) => `found:${n.id}` === view.event) : undefined;
+  /** Adds each one that is still free, looking again just before. Returns what couldn't be added. */
+  async function addAll(list: Suggestion[], account: string): Promise<string> {
+    const undoAll: (() => Promise<void>)[] = [];
+    let problem = "";
+    for (const e of list) {
+      const seen = await checkDay(e.date!, true);
+      const unsure = !seen || seen.failed.length > 0;
+      if (unsure || findInCalendar(e, seen.events)) {
+        problem = !unsure ? "Your calendar changed, so some weren't added. Have a look at what's left." : "SB couldn't check all your calendars, so some weren't added. Try again, or tap a date to add it yourself.";
+        continue;
+      }
+      const added = { account, key: uid() };
+      try {
+        await addToCalendar(e, added);
+      } catch (x) {
+        problem = x instanceof Error ? x.message : "Some couldn't be added. Try again.";
+        break;
+      }
+      undoAll.push(await settle(`suggestion:${e.id}`, e, added));
+    }
+    if (undoAll.length) {
+      await reload();
+      msg(`Added ${undoAll.length} to your calendar.`);
+      setUndoWith(() => async () => {
+        for (const u of undoAll) await u();
+      });
+      void google(0);
+    }
+    if (!problem && undoAll.length === waiting(list[0].noteId).length) back();
+    return problem;
+  }
+  /** They are in the calendar already, so nothing is left to do. */
+  async function clearFound(list: Suggestion[]) {
+    const d = await db();
+    for (const s of list) await d.put("suggestions", { ...s, status: "approved" });
+    await reload();
+    back();
+  }
+  const event = view.event && !foundIn ? eventStart() : null;
   const addEvent = (from: string) => nav({ event: from, item: null }, Boolean(view.item));
   const item = view.item ? brain.items.find((i) => i.id === view.item) : null;
   const wide = useWide();
   const [menuOpen, flipMenu] = useOpen("sb-menu");
-  const overlay = Boolean(note || item || event || (view.menu && !wide));
+  const overlay = Boolean(note || item || event || foundIn || (view.menu && !wide));
   useEffect(() => {
     if (!overlay) return;
     const key = (e: KeyboardEvent) => e.key === "Escape" && back();
@@ -650,7 +691,7 @@ export default function Home() {
       </main>
 
       {note && (
-        <NoteDetail note={note} suggestions={brain.suggestions} items={brain.items} projects={brain.projects} onClose={back} onToggle={toggle} onOpenItem={openItem} onOpenProject={goProject} onPrioritize={(p) => prioritize(note.id, p)} onEvent={() => addEvent(`note:${note.id}`)} reload={reload} onMsg={msg} />
+        <NoteDetail note={note} suggestions={brain.suggestions} items={brain.items} projects={brain.projects} onClose={back} onToggle={toggle} onOpenItem={openItem} onOpenProject={goProject} onPrioritize={(p) => prioritize(note.id, p)} onEvent={() => addEvent(`${waiting(note.id).length > 1 ? "found" : "note"}:${note.id}`)} reload={reload} onMsg={msg} />
       )}
 
       {item && (
@@ -683,7 +724,23 @@ export default function Home() {
         />
       )}
 
-      {toast && !composing && !item && !event && (
+      {foundIn && (
+        <FoundSheet
+          note={foundIn}
+          list={waiting(foundIn.id)}
+          side={sideOf(foundIn)}
+          online={online}
+          suggestions={brain.suggestions}
+          feed={feed}
+          accounts={accounts}
+          onAdd={addAll}
+          onClear={clearFound}
+          onOpen={(s) => nav({ event: `suggestion:${s.id}` })}
+          onClose={back}
+        />
+      )}
+
+      {toast && !composing && !item && !event && !foundIn && (
         <div className="toast" role="status" onClick={() => ((toastRef.current = null), setToast(null))}>
           <span className="grow">{toast}</span>
           {(undo || undoWith) && (
@@ -704,8 +761,8 @@ export default function Home() {
           notes={brain.notes}
           online={online}
           onClose={back}
-          onSaved={(m, eventFor) => {
-            if (eventFor) nav({ compose: false, event: `note:${eventFor}` }, true);
+          onSaved={(m, calendar) => {
+            if (calendar) nav({ compose: false, event: calendar }, true);
             else back();
             void reload();
             msg(m);

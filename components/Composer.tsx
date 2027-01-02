@@ -7,6 +7,7 @@ import type { Area, Item, Note, Priority, Project } from "@/lib/types";
 import type { useDictation } from "./hooks";
 import { Levels } from "./Todos";
 import { Icon } from "./icons";
+import { useKeyboard } from "./useKeyboard";
 
 export interface Draft {
   text: string;
@@ -39,11 +40,16 @@ export function Composer({
   notes: Note[];
   online: boolean;
   onClose: () => void;
-  onSaved: (msg: string, eventFor?: string) => void; // the note to put in the calendar, if that was asked for
+  onSaved: (msg: string, calendar?: string) => void; // what to open next: the dates found in a picture, or the form if that was asked for
 }) {
   const [picking, setPicking] = useState(false);
   const [reading, setReading] = useState(""); // what SB is doing with the pictures
   const [problem, setProblem] = useState("");
+  const [pics, setPics] = useState<string[]>([]); // shown while checking the text, never saved
+  const [large, setLarge] = useState<string | null>(null);
+  const urls = useRef<string[]>([]);
+  useEffect(() => () => urls.current.forEach((u) => URL.revokeObjectURL(u)), []);
+  const room = useKeyboard();
   const files = useRef<HTMLInputElement>(null);
   const saving = useRef(false);
   const area = useRef<HTMLTextAreaElement>(null);
@@ -76,6 +82,9 @@ export function Composer({
         const text = await readPicture(pic);
         // Personal unless the user says otherwise, so a private screenshot never reaches the work assistant.
         setDraft((d) => ({ ...d, text: [d.text.trimEnd(), text].filter(Boolean).join("\n\n"), image: true, area: d.area ?? "personal" }));
+        const url = URL.createObjectURL(pic);
+        urls.current.push(url);
+        setPics((l) => [...l, url]);
       } catch (e) {
         problems.push(e instanceof Error ? e.message : "SB couldn't read that picture.");
       }
@@ -93,9 +102,9 @@ export function Composer({
       const pinned = draft.picked.length || draft.area || draft.priority ? { projects: draft.picked, area: draft.area, priority: draft.priority } : undefined;
       const { note, removed } = await createNote(text, draft.image ? "image" : draft.spoken ? "dictated" : "typed", undefined, undefined, { projects: themes.map((p) => p.id), area: shownArea, pinned });
       setDraft(EMPTY_DRAFT);
-      let msg = online ? draft.image ? "Saved. Dates will be in Review in a moment." : "Saved. SB is pulling out your to-dos." : "Saved on this phone. SB will organize it when you're back online.";
+      let msg = online ? "Saved. SB is pulling out your to-dos." : "Saved on this phone. SB will organize it when you're back online.";
       if (removed.length) msg += ` Removed ${removed.length} secret${removed.length > 1 ? "s" : ""} (${[...new Set(removed.map((r) => r.label))].join(", ")}). Replace them if they were real.`;
-      onSaved(msg, toCalendar ? note.id : undefined);
+      onSaved(msg, draft.image ? `found:${note.id}` : toCalendar ? `note:${note.id}` : undefined);
     } finally {
       saving.current = false;
     }
@@ -110,7 +119,8 @@ export function Composer({
 
   return (
     <div
-      className="composer"
+      className={room ? "composer typing" : "composer"}
+      style={room ?? undefined}
       role="dialog"
       aria-label="New note"
       onDragOver={(e) => e.dataTransfer.types.includes("Files") && e.preventDefault()}
@@ -130,6 +140,23 @@ export function Composer({
         </button>
       </header>
       <Levels value={draft.priority} onPick={(p) => setDraft((d) => ({ ...d, priority: d.priority === p ? undefined : p }))} />
+      {pics.length > 0 && (
+        <div className="read-from">
+          {pics.map((u, n) => (
+            <button key={u} onClick={() => setLarge(u)} aria-label={`Look at picture ${n + 1}`} type="button">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={u} alt="" />
+            </button>
+          ))}
+          <span className="small">SB read {pics.length > 1 ? "these pictures" : "this picture"}. Check the text, then save. <span className="kept">Only the text is kept.</span></span>
+        </div>
+      )}
+      {large && (
+        <button className="large-pic" autoFocus onKeyDown={(e) => e.key === "Escape" && (e.stopPropagation(), setLarge(null))} onClick={() => setLarge(null)} aria-label="Close the picture" type="button">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={large} alt="The picture SB read" />
+        </button>
+      )}
       <textarea
         ref={area}
         value={live}
@@ -218,7 +245,7 @@ export function Composer({
           <Icon name="calendar" size={24} />
         </button>
         </div>
-        <span className="muted small" role="status">{reading ? <span className="pulse">{reading}</span> : problem ? problem : draft.image && !dict.listening ? "Check the text, then save." : dict.listening ? "Listening. Tap to stop." : dict.problem || (dict.supported ? "Talk, add a picture, or put it in your calendar" : "Use the mic on your keyboard to talk")}</span>
+        <span className="muted small" role="status">{reading ? <span className="pulse">{reading}</span> : problem ? problem : draft.image && !pics.length && !dict.listening ? "Check the text, then save." : dict.listening ? "Listening. Tap to stop." : dict.problem || (dict.supported ? "Talk, add a picture, or put it in your calendar" : "Use the mic on your keyboard to talk")}</span>
       </div>
     </div>
   );

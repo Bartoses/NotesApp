@@ -661,3 +661,33 @@ button.small { min-height: 40px; padding: 8px 16px; }
 .day-list .clash { border-left-color: var(--soon); }
 .day-list em { flex: none; font-style: normal; font-weight: 600; color: var(--soon); }
 .that-day { width: 100%; }
+
+/* Checking what SB read from a picture */
+.read-from { flex: none; display: flex; align-items: center; gap: 8px; margin: 0 16px; padding: 8px; border-radius: var(--r); background: var(--soft); overflow-x: auto; }
+.read-from button { flex: none; width: 48px; height: 56px; padding: 0; border: 1px solid var(--line); border-radius: var(--r-sm); overflow: hidden; }
+.read-from img { width: 100%; height: 100%; object-fit: cover; object-position: top; }
+.read-from span { flex: 1; min-width: 180px; }
+.large-pic { position: absolute; inset: 0; z-index: 20; padding: 16px; border: none; border-radius: 0; background: rgba(0,0,0,.85); justify-content: center; }
+.large-pic img { max-width: 100%; max-height: 100%; object-fit: contain; }
+/* The keyboard is open: one slim row of buttons right above it */
+.composer.typing .themes, .composer.typing .picker, .composer.typing .composer-foot > span:not(:has(.pulse)) { display: none; }
+.composer.typing { box-shadow: 0 0 0 100vmax var(--bg); container-type: size; } /* iPhone keyboards are see-through */
+.composer.typing .read-from button { width: 36px; height: 40px; }
+.composer.typing .read-from { padding: 6px 8px; }
+.composer.typing .kept { display: none; }
+@container (max-height: 400px) { .composer .levels { display: none; } }
+.composer.typing .composer-foot { flex-direction: row; justify-content: center; padding: 6px 16px; border-top: 1px solid var(--line); }
+.composer.typing .foot-buttons { grid-template-columns: repeat(3, 44px); gap: 32px; }
+.composer.typing .mic, .composer.typing .photo { width: 44px; height: 44px; min-height: 44px; }
+.composer.typing .mic svg { width: 24px; height: 24px; }
+/* Every date found in one note */
+.found-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--r); background: var(--card); overflow-y: auto; max-height: 46dvh; }
+.found-list li + li { border-top: 1px solid var(--line); }
+.found-list button { width: 100%; padding: 12px; gap: 12px; border: none; border-radius: 0; background: none; text-align: left; align-items: center; }
+.found-list .grow { min-width: 0; }
+.found-list .grow > * { display: flex; align-items: center; gap: 4px; font-size: var(--t-sm); }
+.found-list .grow > b { font-size: var(--t-md); font-weight: 600; }
+.found-day { flex: none; width: 40px; text-align: center; font-size: var(--t-xs); color: var(--muted); }
+.found-day b { display: block; font-size: var(--t-xl); line-height: 1.1; color: var(--text); }
+.found-list .soon { color: var(--soon); font-weight: 600; }
+.found-list .there { color: var(--accent); font-weight: 600; }
