@@ -5,7 +5,7 @@ import type { Card } from "@/lib/cards";
 import { focusList, headline } from "@/lib/focus";
 import { onDay, type GoogleFeed } from "@/lib/google";
 import type { Item, Note, Project } from "@/lib/types";
-import { weatherLine, type Weather } from "@/lib/weather";
+import { ahead, inches, storm, weatherLine, type Weather } from "@/lib/weather";
 import { Icon } from "./icons";
 import { NoteRow } from "./Notes";
 import { EventRow, fmtDue, ItemRow, PRIORITY_LABEL, ProjectChip } from "./ui";
@@ -83,6 +83,8 @@ export function Today({
   const today = todayISO();
   const now = Date.now();
 
+  const coming = weather && now - weather.at < 18 * 3600000 ? storm(weather) : null;
+  const fall = coming ? ahead(coming.place.days).slice(0, 3) : [];
   const snow = weather && now - weather.at < 18 * 3600000 ? weatherLine(weather) : null;
   const focus = focusList(items, today);
   const events = (feed?.events.filter((e) => !e.off && onDay(e, today) && (e.allDay || Date.parse(e.end) > now)) ?? []).sort((a, b) => Number(b.allDay) - Number(a.allDay) || Date.parse(a.start) - Date.parse(b.start));
@@ -215,6 +217,22 @@ export function Today({
           <span className="grow">
             <span className="muted small">{snow ? snow.when : "Snow"}</span>
             <b>{snow?.text ?? "See the forecast"}</b>
+            {coming && (
+              <span className="storm">
+                <span className="hero">
+                  <strong>{inches(coming.snow)}</strong>
+                  <em>
+                    new at {coming.place.name}
+                    <span>next 3 days</span>
+                  </em>
+                </span>
+                <span className="storm-bars" aria-hidden>
+                  {fall.map((d) => (
+                    <i key={d.date} className="new" style={{ height: `${((d.snow ?? 0) / Math.max(...fall.map((x) => x.snow ?? 0))) * 100}%` }} />
+                  ))}
+                </span>
+              </span>
+            )}
           </span>
           <Icon name="next" size={16} />
         </button>

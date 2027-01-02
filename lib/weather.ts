@@ -115,6 +115,16 @@ export const total = (days: Day[]) => {
   return known.length ? known.reduce((a, d) => a + d.snow!, 0) : null;
 };
 
+/** The place with the most snow on the way in the next 3 days, if it's enough to plan around. */
+export function storm(w: Weather, now = new Date()): { place: Place; snow: number } | null {
+  let best: { place: Place; snow: number } | null = null;
+  for (const place of w.places) {
+    const snow = place.kind === "home" ? null : total(ahead(place.days, now).slice(0, 3));
+    if (snow !== null && snow >= 2 && snow > (best?.snow ?? 0)) best = { place, snow };
+  }
+  return best;
+}
+
 /** The one line for Today and the 7am brief. In the evening it looks at tomorrow. */
 export function weatherLine(w: Weather, now = new Date()): { when: string; text: string } | null {
   const { day, hour } = denver(now);

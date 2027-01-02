@@ -7,6 +7,7 @@ import { onDay, type GoogleFeed } from "@/lib/google";
 import type { Item, Project } from "@/lib/types";
 import type { Weather } from "@/lib/weather";
 import { openSlots, REASONS, unsaved, type Reason, type Slot } from "@/lib/week";
+import { Bars, glideTo } from "./Bars";
 import { Icon } from "./icons";
 import { Paged } from "./Paged";
 import { EventRow, ItemRow, WhyNot } from "./ui";
@@ -48,6 +49,10 @@ export function MyWeek({ items, projects, feed, weather, slots, onToggle, onOpen
     // The heading already says which day, unless there's also a later deadline.
     <ItemRow key={i.id} item={dated ? i : { ...i, later: null, due: i.due === dayOf(i, today) ? null : i.due }} project={projects.find((p) => p.id === i.projectId)} onToggle={() => onToggle(i)} onOpen={() => onOpenItem(i)} />
   );
+  const week = days.slice(1).map((d) => ({ ...d, events: d.plan.filter((x) => x.e).length }));
+  const loads = week.map((d) => d.events + d.todos.length);
+  const top = Math.max(...loads);
+  const fullest = week[loads.indexOf(top)];
   const full = days.filter((d) => d.plan.length || d.todos.length);
   return (
     <div className="view upcoming">
@@ -68,8 +73,38 @@ export function MyWeek({ items, projects, feed, weather, slots, onToggle, onOpen
       </div>
       {busy && <p className="muted small">SB is looking for time for what matters to you. This can take a minute.</p>}
       {!full.length && !after.length && <p className="empty">Nothing in the days ahead. To-dos with a date show up here.</p>}
+      {loads.filter(Boolean).length > 1 && (
+        <section className="card week-chart">
+          <div className="hero">
+            <b>{top}</b>
+            <p>
+              {loads.filter((n) => n === top).length > 1 ? "on your fullest days" : `${fullest.name === "Tomorrow" ? "tomorrow" : `on ${fullest.name}`}, your fullest day`}
+              <span>Tap a day to jump to it</span>
+            </p>
+          </div>
+          <Bars
+            top={top}
+            onPick={(iso) => glideTo(document.getElementById(`day-${iso}`), "start")}
+            bars={week.map((d, n) => ({
+              key: d.iso,
+              name: new Date(`${d.iso}T12:00`).toLocaleDateString(undefined, { weekday: "short" }),
+              note: String(d.date),
+              still: !d.plan.length && !d.todos.length,
+              label: loads[n] ? String(loads[n]) : "",
+              says: `${d.name}: ${d.events} in your calendar, ${d.todos.length} ${d.todos.length === 1 ? "to-do" : "to-dos"}`,
+              parts: [
+                { value: d.events, tone: "new" },
+                { value: d.todos.length, tone: "todo" },
+              ],
+            }))}
+          />
+          <p className="legend">
+            <i className="new" /> Calendar <i className="todo" /> To-dos
+          </p>
+        </section>
+      )}
       {full.map((d) => (
-        <section key={d.iso} className="day">
+        <section key={d.iso} id={`day-${d.iso}`} className="day">
           <h2>
             <b>{d.date}</b> {d.name}
           </h2>
