@@ -1,4 +1,4 @@
-import type { GoogleEvent } from "./google";
+import { onDay, type GoogleEvent } from "./google";
 import type { Suggestion } from "./types";
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -68,6 +68,20 @@ export function findInCalendar(s: Timed, events: GoogleEvent[]): Found | null {
   }
   return near ?? busy;
 }
+/** That day's events, all-day ones first. */
+export const dayEvents = (date: string, events: GoogleEvent[]) =>
+  events.filter((e) => onDay(e, date)).sort((a, b) => Number(b.allDay) - Number(a.allDay) || Date.parse(a.start) - Date.parse(b.start));
+/** The next free start that day, from the time picked on, done by 10 PM. */
+export function nextFree(s: Timed, events: GoogleEvent[], now = Date.now()): string | null {
+  if (!s.date || !s.time) return null;
+  const length = (s.durationMinutes ?? 60) * 60000;
+  const last = new Date(`${s.date}T22:00`).getTime() - length;
+  const step = 15 * 60000;
+  for (let t = Math.ceil(Math.max(new Date(`${s.date}T${s.time}`).getTime(), now) / step) * step; t <= last; t += step)
+    if (!events.some((e) => !e.allDay && Date.parse(e.start) < t + length && Date.parse(e.end) > t)) return `${pad(new Date(t).getHours())}:${pad(new Date(t).getMinutes())}`;
+  return null;
+}
+
 /** The same event suggested twice, from two notes or from one organized again. */
 export function sameEvent(a: Timed, b: Timed): boolean {
   if (!a.date || a.date !== b.date || !sameTitle(a.title, b.title)) return false;

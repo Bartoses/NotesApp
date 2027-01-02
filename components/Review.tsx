@@ -1,15 +1,16 @@
 "use client";
-import { googleCalendarUrl, mailtoUrl } from "@/lib/calendar";
+import { useState } from "react";
+import { mailtoUrl } from "@/lib/calendar";
 import { db } from "@/lib/db";
 import { CheckLine } from "./EventSheet";
-import { useAccounts, useCheck, type Side } from "./useCalendar";
+import { useCheck } from "./useCalendar";
 import { Icon } from "./icons";
 import { waitingUpdates } from "@/lib/updates";
 import { Paged } from "./Paged";
 import { Updates } from "./Updates";
 import { guessed, type About } from "@/lib/about";
 import { Noticed } from "./About";
-import type { GoogleFeed } from "@/lib/google";
+import type { GoogleEvent, GoogleFeed } from "@/lib/google";
 import type { Item, Project, Suggestion } from "@/lib/types";
 
 function when(s: Suggestion): string {
@@ -22,12 +23,16 @@ function when(s: Suggestion): string {
 }
 
 /** One tap when all is clear; a warning first when the calendar already has it. */
-function EventButtons({ s, all, feed, account, onStatus, onEdit }: { s: Suggestion; all: Suggestion[]; feed: GoogleFeed | null; account: string; onStatus: (x: Suggestion["status"]) => void; onEdit: () => void }) {
+function EventButtons({ s, all, feed, onAdd, onStatus, onEdit }: { s: Suggestion; all: Suggestion[]; feed: GoogleFeed | null; onAdd: () => Promise<void>; onStatus: (x: Suggestion["status"]) => void; onEdit: () => void }) {
   const check = useCheck(s, all, feed);
   const same = check.state === "done" && check.found?.kind === "same";
+  const [adding, setAdding] = useState(false);
+  const rest = check.state === "done" ? check.events.filter((e) => e.id !== check.found?.event.id) : [];
+  const time = (e: GoogleEvent) => (e.allDay ? "" : `${new Date(e.start).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })} `);
   return (
     <>
       <CheckLine check={check} />
+      {rest.length > 0 && !same && <div className="muted small that-day">Also that day: {rest.slice(0, 4).map((e) => `${time(e)}${e.title}`).join(", ")}{rest.length > 4 && ` and ${rest.length - 4} more`}</div>}
       {check.state === "none" ? (
         <button className="primary" onClick={onEdit} type="button">
           Pick a date
@@ -41,9 +46,9 @@ function EventButtons({ s, all, feed, account, onStatus, onEdit }: { s: Suggesti
           OK, clear it
         </button>
       ) : (
-        <a className="btn primary" href={googleCalendarUrl(s, account)} target="_blank" rel="noreferrer" onClick={() => onStatus("approved")}>
-          Google Calendar
-        </a>
+        <button className="primary" disabled={adding} onClick={() => (setAdding(true), void onAdd().finally(() => setAdding(false)))} type="button">
+          {adding ? "Adding…" : "Add to calendar"}
+        </button>
       )}
       {check.state !== "none" && (
         <button onClick={onEdit} type="button">
@@ -70,7 +75,7 @@ export function Review({
   onOpenProject,
   onOpenNote,
   onEvent,
-  sideOf,
+  onAdd,
 }: {
   suggestions: Suggestion[];
   about: About[];
@@ -82,14 +87,13 @@ export function Review({
   onOpenProject: (id: string) => void;
   onOpenNote: (id: string) => void;
   onEvent: (from: string) => void;
-  sideOf: (s: Suggestion) => Side;
+  onAdd: (s: Suggestion) => Promise<void>;
 }) {
   const pending = suggestions.filter((s) => s.status === "pending" && s.kind !== "todo_update").sort((a, b) => (a.date ?? "9").localeCompare(b.date ?? "9"));
   const unsure = waitingUpdates(suggestions, items);
   const made = suggestions.filter((s) => s.kind === "todo_update" && s.status === "approved" && s.createdAt > Date.now() - 7 * 86400000).sort((a, b) => b.createdAt - a.createdAt);
   const newProjects = projects.filter((p) => p.isNew);
 
-  const accounts = useAccounts(feed);
 
   async function setStatus(s: Suggestion, status: Suggestion["status"]) {
     await (await db()).put("suggestions", { ...s, status });
@@ -135,7 +139,7 @@ export function Review({
           </button>
           <div className="row wrap">
             {s.kind === "calendar_event" ? (
-              <EventButtons s={s} all={suggestions} feed={feed} account={accounts.account(sideOf(s))} onStatus={(x) => setStatus(s, x)} onEdit={() => onEvent(`suggestion:${s.id}`)} />
+              <EventButtons s={s} all={suggestions} feed={feed} onAdd={() => onAdd(s)} onStatus={(x) => setStatus(s, x)} onEdit={() => onEvent(`suggestion:${s.id}`)} />
             ) : (
               <>
                 <a className="btn primary" href={mailtoUrl(s)} onClick={() => setStatus(s, "approved")}>

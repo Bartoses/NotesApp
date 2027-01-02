@@ -5,7 +5,7 @@ import { passcode } from "@/lib/brain";
 interface Status {
   configured: boolean;
   redirectUri: string;
-  accounts: { email: string; calendar: boolean; gmail: boolean; openMail: boolean }[];
+  accounts: { email: string; calendar: boolean; addEvents: boolean; gmail: boolean; openMail: boolean }[];
 }
 
 export function GoogleSettings({ onChange }: { onChange: () => void }) {
@@ -34,13 +34,14 @@ export function GoogleSettings({ onChange }: { onChange: () => void }) {
     <section className="card form">
       <h3>Google</h3>
       <p className="muted small">
-        Calendar and Gmail are read-only: SB can&apos;t change or send anything. The AI gets your schedule and short previews of this week&apos;s inbox. With whole emails on, Ask can also search that account and open an email to answer you. It doesn&apos;t keep them.
+        SB adds to your calendar only when you tap Add or Hold, and can&apos;t send email. The AI gets your schedule and short previews of this week&apos;s inbox. With whole emails on, Ask can also search that account and open an email to answer you. It doesn&apos;t keep them.
       </p>
       {s?.accounts.map((a) => (
         <div key={a.email} className="google-account">
         <div className="row-between">
           <span>
             {a.email}
+            {a.calendar && !a.addEvents && <span className="small muted"> · connect again to let SB add events</span>}
             {(!a.calendar || !a.gmail) && <span className="small danger"> · no access to {[!a.calendar && "Calendar", !a.gmail && "Gmail"].filter(Boolean).join(" or ")}; connect again and tick every box</span>}
           </span>
           <button

@@ -3,12 +3,14 @@ import { query, same, sign } from "./server-db";
 import { scrubSecrets } from "./secrets";
 import { saysOff, type GoogleEmail, type GoogleEvent, type GoogleFeed } from "./google";
 
-// Calendar, Gmail and Drive are read-only. The one exception, drive.file, reaches only files SB made itself.
+// Gmail and Drive are read-only, except that drive.file reaches files SB made itself.
+// SB adds events to the user's own calendar when they tap Add, and takes back only those.
 const CAL = "https://www.googleapis.com/auth/calendar.readonly";
+const CAL_ADD = "https://www.googleapis.com/auth/calendar.events.owned";
 export const MAIL = "https://www.googleapis.com/auth/gmail.readonly";
 export const DRIVE_READ = "https://www.googleapis.com/auth/drive.readonly";
 export const DRIVE_MAKE = "https://www.googleapis.com/auth/drive.file";
-const SCOPES = ["openid", "email", CAL, MAIL, DRIVE_READ, DRIVE_MAKE];
+const SCOPES = ["openid", "email", CAL, CAL_ADD, MAIL, DRIVE_READ, DRIVE_MAKE];
 
 // SB_GOOGLE_MOCK points all Google calls at a local stand-in during tests.
 const MOCK = process.env.SB_GOOGLE_MOCK;
@@ -101,7 +103,7 @@ export async function accounts(): Promise<Account[]> {
 }
 
 export async function listAccounts() {
-  return (await accounts()).map((a) => ({ email: a.email, calendar: a.scope.includes(CAL), gmail: a.scope.includes(MAIL), openMail: opensMail(a) }));
+  return (await accounts()).map((a) => ({ email: a.email, calendar: a.scope.includes(CAL), addEvents: a.scope.includes(CAL_ADD), gmail: a.scope.includes(MAIL), openMail: opensMail(a) }));
 }
 /** On from the start for a personal Gmail address. An address with its own domain may belong to a company, so the user turns that on. */
 export const opensMail = (a: Account) => a.openMail ?? /@(gmail|googlemail)\.com$/.test(a.email);
@@ -298,7 +300,7 @@ export async function feed(from: Date): Promise<GoogleFeed> {
 }
 
 export async function day(from: Date, to: Date) {
-  const out = { events: [] as GoogleEvent[], accounts: [] as string[], failed: [] as string[] };
+  const out = { events: [] as GoogleEvent[], accounts: [] as string[], failed: [] as string[], canAdd: [] as string[] };
   await Promise.all(
     (await accounts())
       .filter((a) => a.scope.includes(CAL))
@@ -306,6 +308,7 @@ export async function day(from: Date, to: Date) {
         try {
           out.events.push(...(await events(a.email, await accessToken(a), from, to)));
           out.accounts.push(a.email);
+          if (a.scope.includes(CAL_ADD)) out.canAdd.push(a.email);
         } catch {
           out.failed.push(a.email);
         }
@@ -313,4 +316,49 @@ export async function day(from: Date, to: Date) {
   );
   out.events = [...new Map(out.events.map((e) => [e.id, e])).values()];
   return out;
+}
+
+export interface NewEvent {
+  account: string;
+  key: string;
+  title: string;
+  date: string;
+  time: string | null;
+  minutes: number;
+  location: string;
+  details: string;
+  timezone: string;
+}
+/** SB names its own events, so a retry can't add one twice and Undo can't reach anything else. */
+const eventId = (account: string, key: string) => `sb${sign("calendar-event", `${account}|${key}`).toString("hex").slice(0, 40)}`;
+
+async function calendarCall(account: string, method: string, path: string, body?: unknown): Promise<number> {
+  const a = (await accounts()).find((x) => x.email === account);
+  if (!a?.scope.includes(CAL_ADD)) throw new Error("SB isn't allowed to add to that calendar yet.");
+  const res = await fetch(`${CALENDAR_API}/calendars/primary/events${path}`, {
+    method,
+    headers: { authorization: `Bearer ${await accessToken(a)}`, "content-type": "application/json" },
+    body: body ? JSON.stringify(body) : undefined,
+    cache: "no-store",
+  });
+  if (res.ok || [404, 409, 410].includes(res.status)) return res.status;
+  const e = await res.json().catch(() => null);
+  throw new Error(e?.error?.message ?? `Google returned ${res.status}`);
+}
+
+export async function addEvent(e: NewEvent) {
+  // The clock time where the user is. Google applies the time zone.
+  const plus = (ms: number) => new Date(Date.parse(`${e.date}T${e.time ?? "00:00"}:00Z`) + ms).toISOString();
+  const status = await calendarCall(e.account, "POST", "?sendUpdates=none", {
+    id: eventId(e.account, e.key),
+    summary: e.title,
+    location: e.location || undefined,
+    description: scrubSecrets(e.details).text || undefined,
+    start: e.time ? { dateTime: plus(0).slice(0, 19), timeZone: e.timezone } : { date: e.date },
+    end: e.time ? { dateTime: plus(e.minutes * 60000).slice(0, 19), timeZone: e.timezone } : { date: plus(86400000).slice(0, 10) },
+  });
+  if (status === 404 || status === 410) throw new Error("Google can't find that calendar.");
+}
+export async function removeEvent(account: string, key: string) {
+  await calendarCall(account, "DELETE", `/${eventId(account, key)}?sendUpdates=none`);
 }

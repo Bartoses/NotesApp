@@ -650,3 +650,14 @@ button.small { min-height: 40px; padding: 8px 16px; }
 .event-when .small { display: block; margin-bottom: 4px; }
 .suggestion .taken { width: 100%; }
 @media (max-width: 374px) { .roomy { display: none; } }
+
+/* The day around a new event */
+.day-list { list-style: none; margin: 0; padding: 0; max-height: 176px; overflow-y: auto; border-radius: var(--r); background: var(--card); border: 1px solid var(--line); }
+.day-list li { display: flex; align-items: baseline; gap: 12px; padding: 8px 12px; font-size: var(--t-sm); border-left: 3px solid transparent; }
+.day-list span { flex: none; width: 8.8em; white-space: nowrap; color: var(--muted); font-variant-numeric: tabular-nums; }
+.day-list b { flex: 1; min-width: 0; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.day-list .mine { background: var(--soft); border-left-color: var(--accent); }
+.day-list .mine b { font-weight: 600; }
+.day-list .clash { border-left-color: var(--soon); }
+.day-list em { flex: none; font-style: normal; font-weight: 600; color: var(--soon); }
+.that-day { width: 100%; }

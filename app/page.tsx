@@ -4,7 +4,7 @@ import { About } from "@/components/About";
 import { Ask } from "@/components/Ask";
 import { Cards, Pages, useSeenCards } from "@/components/Cards";
 import { Focus } from "@/components/Focus";
-import { Heads } from "@/components/Heads";
+import { asSuggestion, Heads } from "@/components/Heads";
 import { Menu } from "@/components/Menu";
 import { useOpen, useWide } from "@/components/useMenu";
 import { guessed, headsFor, known, type Head } from "@/lib/about";
@@ -21,7 +21,10 @@ import { Projects } from "@/components/Projects";
 import { Review } from "@/components/Review";
 import { Settings } from "@/components/Settings";
 import { EventSheet } from "@/components/EventSheet";
-import type { Side } from "@/components/useCalendar";
+import { useAccounts, type Side } from "@/components/useCalendar";
+import { addToCalendar, takeBack, type Added } from "@/lib/add";
+import { findInCalendar, sameEvent } from "@/lib/calendar";
+import { checkDay } from "@/lib/day";
 import { Export } from "@/components/Export";
 import { Sort } from "@/components/Sort";
 import { useFreshVersion } from "@/components/useFreshVersion";
@@ -35,7 +38,7 @@ import type { Card } from "@/lib/cards";
 import { backAtWork, offWork, type GoogleFeed } from "@/lib/google";
 import { db, kvGet, kvSet, uid } from "@/lib/db";
 import { syncNow } from "@/lib/sync";
-import { openSlots, REASONS, type Reason, type Slot } from "@/lib/week";
+import { openSlots, slotEvent, REASONS, type Reason, type Slot } from "@/lib/week";
 import { putOff, waitingUpdates, withPatch } from "@/lib/updates";
 import type { Item, Note, Priority, Project, Suggestion } from "@/lib/types";
 import type { Show } from "@/lib/area";
@@ -79,6 +82,7 @@ export default function Home() {
   const dayStart = new Date().setHours(0, 0, 0, 0);
   const off = !!feed && offWork(feed.events, todayISO(), dayStart, Date.now());
   const [show, setShow] = useShow(tab !== "today" || composing || Boolean(openNote || view.item || undo || undoWith), off);
+  const accounts = useAccounts(feed);
   const [needsCode, setNeedsCode] = useState(false);
   const { reload } = brain;
 
@@ -285,7 +289,11 @@ export default function Home() {
   }
   async function undoLast() {
     if (undoWith) {
-      await undoWith();
+      try {
+        await undoWith();
+      } catch (x) {
+        return msg(x instanceof Error ? x.message : "SB couldn't undo that.");
+      }
       reload();
       return msg("Undone.");
     }
@@ -327,6 +335,11 @@ export default function Home() {
   /** What the calendar form starts with. It fills in further as SB works out a new note; what the user typed wins. */
   const eventStart = (): { start: Suggestion; side: Side; filling?: boolean } | null => {
     const [kind, id] = (view.event ?? "").split(":");
+    if (kind === "slot" || kind === "head") {
+      const slot = brain.slots.find((x) => x.id === id);
+      const head = brain.heads.find((x) => x.id === id);
+      return slot ? { start: slotEvent(slot), side: "personal" } : head ? { start: asSuggestion(head), side: head.area } : null;
+    }
     if (kind === "suggestion") {
       const s = brain.suggestions.find((x) => x.id === id);
       return s ? { start: s, side: sideOf(brain.notes.find((n) => n.id === s.noteId)) } : null;
@@ -343,6 +356,57 @@ export default function Home() {
     const details = i ? "" : body.startsWith(n!.title) ? body.slice(n!.title.length).trim() : body === n!.title ? "" : body;
     return { start: { id: uid(), noteId: n?.id ?? "", kind: "calendar_event", title: i?.text ?? n!.title, details: details.slice(0, 1500), date: due ?? null, time: null, durationMinutes: 60, location: null, status: "pending", createdAt: Date.now() }, side: sideOf(n, i), filling };
   };
+  /** Marks where an event came from as dealt with. Returns how to put that back. */
+  async function settle(from: string, e: Suggestion, added?: Added) {
+    const d = await db();
+    const [kind, id] = from.split(":");
+    const back: (() => Promise<unknown>)[] = added ? [() => takeBack(added)] : [];
+    const slot = kind === "slot" && brain.slots.find((x) => x.id === id);
+    const head = kind === "head" && brain.heads.find((x) => x.id === id);
+    if (slot) {
+      await d.put("slots", { ...slot, status: "held", heldAt: Date.now() });
+      back.push(() => d.put("slots", slot));
+    } else if (head) {
+      await d.put("heads", { ...head, status: "done" });
+      back.push(() => d.put("heads", head));
+    } else {
+      const before = brain.suggestions.find((x) => x.id === e.id);
+      await d.put("suggestions", { ...e, title: e.title.trim(), status: "approved" });
+      back.push(() => d.put("suggestions", before ?? { ...e, status: "rejected" }));
+      // The same event may be waiting in Review as well.
+      for (const s of brain.suggestions)
+        if (s.id !== e.id && s.kind === "calendar_event" && s.status === "pending" && (sameEvent(s, e) || (s.noteId === e.noteId && s.date === e.date && s.time === e.time))) {
+          await d.put("suggestions", { ...s, status: "approved" });
+          back.push(() => d.put("suggestions", s));
+        }
+    }
+    return async () => {
+      for (const step of back) await step();
+      void google(0);
+    };
+  }
+  async function settled(from: string, e: Suggestion, message: string, added?: Added) {
+    const putBack = await settle(from, e, added);
+    await reload();
+    msg(message);
+    if (added) {
+      setUndoWith(() => putBack);
+      void google(0);
+    }
+  }
+  /** One tap when the time is free. Anything to decide on opens the form, which shows the day. */
+  async function addNow(from: string, e: Suggestion, side: Side) {
+    const account = accounts.account(side);
+    const seen = e.date ? await checkDay(e.date, true) : null;
+    if (!seen?.canAdd.includes(account) || seen.failed.length || findInCalendar(e, seen.events)) return nav({ event: from });
+    const added = { account, key: uid() };
+    try {
+      await addToCalendar(e, added);
+    } catch (x) {
+      return msg(x instanceof Error ? x.message : "That didn't work. Try again.");
+    }
+    await settled(from, e, `Added: ${e.title}, ${new Date(`${e.date}T${e.time ?? "12:00"}`).toLocaleString([], { weekday: "short", ...(e.time ? { hour: "numeric", minute: "2-digit" } : {}) })}.`, added);
+  }
   const event = view.event ? eventStart() : null;
   const addEvent = (from: string) => nav({ event: from, item: null }, Boolean(view.item));
   const item = view.item ? brain.items.find((i) => i.id === view.item) : null;
@@ -503,6 +567,7 @@ export default function Home() {
                   items={brain.items}
                   onOpenItem={openItem}
                   reload={reload}
+                  onHold={(h) => addNow(`head:${h.id}`, asSuggestion(h), h.area)}
                   onMsg={(m, before) => {
                     msg(m);
                     if (before) setUndoWith(() => async () => (await db()).put("heads", before));
@@ -528,6 +593,7 @@ export default function Home() {
             onToggle={toggle}
             onOpenItem={openItem}
             onSlot={decide}
+            onHold={(s) => addNow(`slot:${s.id}`, slotEvent(s), "personal")}
             onPlan={() =>
               plan(true).then(
                 (ran) => msg(ran ? "Your week is planned. Hold the times you want to keep." : "SB planned a moment ago. It can plan up to 5 times a day, so try again shortly."),
@@ -548,7 +614,7 @@ export default function Home() {
         ) : tab === "people" ? (
           <People items={filtered.items} projects={brain.projects} selected={person} onSelect={(p) => (p ? nav({ person: p }) : back())} onToggle={toggle} onOpenItem={openItem} />
         ) : tab === "review" ? (
-          <Review feed={feed} about={brain.about} suggestions={brain.suggestions} items={brain.items} onMsg={msg} projects={brain.projects} reload={reload} onOpenProject={goProject} onOpenNote={setOpenNote} onEvent={addEvent} sideOf={(s) => sideOf(brain.notes.find((n) => n.id === s.noteId))} />
+          <Review feed={feed} about={brain.about} suggestions={brain.suggestions} items={brain.items} onMsg={msg} projects={brain.projects} reload={reload} onOpenProject={goProject} onOpenNote={setOpenNote} onEvent={addEvent} onAdd={(s) => addNow(`suggestion:${s.id}`, s, sideOf(brain.notes.find((n) => n.id === s.noteId)))} />
         ) : tab === "snow" ? (
           <Snow weather={weather} onBack={back} />
         ) : tab === "about" ? (
@@ -607,11 +673,12 @@ export default function Home() {
           {...event}
           suggestions={brain.suggestions}
           feed={feed}
+          accounts={accounts}
           onClose={back}
-          onDone={(m) => {
+          onDone={async (e, m, added) => {
+            const from = view.event!;
             back();
-            reload();
-            msg(m);
+            await settled(from, e, m, added);
           }}
         />
       )}

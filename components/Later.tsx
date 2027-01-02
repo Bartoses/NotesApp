@@ -1,7 +1,6 @@
 "use client";
 import { useState } from "react";
 import { todayISO } from "@/lib/brain";
-import { googleCalendarUrl } from "@/lib/calendar";
 import { byImportance, dayOf, inSomeday, onList } from "@/lib/focus";
 import { onDay, type GoogleFeed } from "@/lib/google";
 import type { Item, Project } from "@/lib/types";
@@ -20,7 +19,7 @@ interface Lists {
 }
 
 /** The next 7 days: the calendar, to-dos due or coming back, and times SB suggests keeping. */
-export function MyWeek({ items, projects, feed, weather, slots, onToggle, onOpenItem, onPlan, onSlot }: Lists & { feed: GoogleFeed | null; weather: Weather | null; slots: Slot[] | null; onPlan: () => Promise<void>; onSlot: OnSlot }) {
+export function MyWeek({ items, projects, feed, weather, slots, onToggle, onOpenItem, onPlan, onSlot, onHold }: Lists & { feed: GoogleFeed | null; weather: Weather | null; slots: Slot[] | null; onPlan: () => Promise<void>; onSlot: OnSlot; onHold: (s: Slot) => Promise<void> }) {
   const [busy, setBusy] = useState(false);
   const [asked, setAsked] = useState<string | null>(null); // just turned down: may say why
   const today = todayISO();
@@ -111,7 +110,7 @@ export function MyWeek({ items, projects, feed, weather, slots, onToggle, onOpen
           {d.plan.map(({ e, s }) => (s === declined && s ? (
             <WhyNot key={s.id} about={s.title} options={REASONS} onPick={(r) => answer(s, "no", r)} />
           ) : s ? (
-            <SlotRow key={s.id} s={s} missing={unsaved(s, feed)} onSlot={answer} />
+            <SlotRow key={s.id} s={s} missing={unsaved(s, feed)} onSlot={answer} onHold={onHold} />
           ) : <EventRow key={e!.id} e={e!} />
           ))}
           <Paged list={d.todos} size={4} label={`to-dos for ${d.name}`}>
@@ -134,9 +133,9 @@ export function MyWeek({ items, projects, feed, weather, slots, onToggle, onOpen
 type OnSlot = (s: Slot, status: "held" | "no", reason?: Reason) => void;
 const length = (min: number) => (min < 60 ? `${min} min` : `${Math.round((min / 60) * 10) / 10} hr`);
 
-/** A time SB suggests. Holding it opens Google Calendar filled in; the user saves it there. */
-function SlotRow({ s, missing, onSlot }: { s: Slot; missing: boolean; onSlot: OnSlot }) {
-  const event = { id: s.id, noteId: "", kind: "calendar_event", title: s.title, details: "", date: s.date, time: s.time, durationMinutes: s.minutes, status: "pending", createdAt: s.createdAt } as const;
+/** A time SB suggests. Holding it puts it in the calendar. */
+function SlotRow({ s, missing, onSlot, onHold }: { s: Slot; missing: boolean; onSlot: OnSlot; onHold: (s: Slot) => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
   return (
     <div className="slot">
       <div className="grow">
@@ -144,11 +143,11 @@ function SlotRow({ s, missing, onSlot }: { s: Slot; missing: boolean; onSlot: On
           {new Date(s.start).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}, {length(s.minutes)}
         </span>
         <b>{s.title}</b>
-        <p>{missing ? "Not in your calendar yet. Hold it again and press Save there." : s.why}</p>
+        <p>{missing ? "Not in your calendar. Hold it again, or tap ✕." : s.why}</p>
       </div>
-      <a className="btn" href={googleCalendarUrl(event)} target="_blank" rel="noreferrer" onClick={() => onSlot(s, "held")} aria-label={`Hold ${s.title}`}>
+      <button disabled={busy} onClick={() => (setBusy(true), void onHold(s).finally(() => setBusy(false)))} aria-label={`Hold ${s.title}`} type="button">
         Hold
-      </a>
+      </button>
       <button className="icon-btn" onClick={() => onSlot(s, "no")} aria-label={`No thanks: ${s.title}`} type="button">
         <Icon name="close" size={16} />
       </button>

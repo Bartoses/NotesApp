@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { HEAD_REASONS, KINDS, lasts, type Head, type HeadKind, type HeadReason } from "@/lib/about";
 import { addFromHead, saveAbout, todayISO } from "@/lib/brain";
-import { googleCalendarUrl, mailtoUrl } from "@/lib/calendar";
+import { mailtoUrl } from "@/lib/calendar";
 import { db, kvGet, kvSet } from "@/lib/db";
 import { overlaps } from "@/lib/week";
 import type { GoogleFeed } from "@/lib/google";
@@ -10,7 +10,7 @@ import type { Item, Suggestion } from "@/lib/types";
 import { Icon } from "./icons";
 import { WhyNot } from "./ui";
 
-const asSuggestion = (h: Head): Suggestion => ({ id: h.id, noteId: "", kind: "calendar_event", title: h.subject ?? h.title, details: h.body ?? "", date: h.date, time: h.time, durationMinutes: h.minutes, status: "pending", createdAt: h.createdAt });
+export const asSuggestion = (h: Head): Suggestion => ({ id: h.id, noteId: "", kind: "calendar_event", title: h.subject ?? h.title, details: h.body ?? "", date: h.date, time: h.time, durationMinutes: h.minutes, status: "pending", createdAt: h.createdAt });
 
 function holdDay(date: string) {
   const days = Math.round((Date.parse(date) - Date.parse(todayISO())) / 86400000);
@@ -19,9 +19,10 @@ function holdDay(date: string) {
 }
 
 /** Up to three things SB noticed, each with a reason and one next step. */
-export function Heads({ list, all, items, feed, onOpenItem, onMsg, reload }: { list: Head[]; all: Head[]; items: Item[]; feed: GoogleFeed | null; onOpenItem: (i: Item) => void; onMsg: (m: string, undo?: Head) => void; reload: () => void }) {
+export function Heads({ list, all, items, feed, onOpenItem, onMsg, onHold, reload }: { list: Head[]; all: Head[]; items: Item[]; feed: GoogleFeed | null; onOpenItem: (i: Item) => void; onMsg: (m: string, undo?: Head) => void; onHold: (h: Head) => Promise<void>; reload: () => void }) {
   const [ask, setAsk] = useState<HeadKind | null>(null);
   const [asked, setAsked] = useState<string | null>(null); // just dismissed: may say why
+  const [holding, setHolding] = useState<string | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
   const open = list.some((h) => h.id === picked) ? picked : list[0]?.id; // one at a time, to keep Today short
   const declined = all.find((h) => h.id === asked && h.status === "dismissed" && !h.reason);
@@ -90,9 +91,9 @@ export function Heads({ list, all, items, feed, onOpenItem, onMsg, reload }: { l
               )}
               {h.action === "hold" && taken(h) && <span className="head-since">That time is no longer free.</span>}
               {h.action === "hold" && !taken(h) && (
-                <a className="btn" href={googleCalendarUrl(asSuggestion(h))} target="_blank" rel="noreferrer" onClick={() => close(h, "done", "Press Save in Google Calendar to keep it.")}>
+                <button disabled={holding === h.id} onClick={() => (setHolding(h.id), void onHold(h).finally(() => setHolding(null)))} type="button">
                   Hold {holdDay(h.date!)}
-                </a>
+                </button>
               )}
               {h.action === "add_todo" && (
                 <button onClick={() => addFromHead(h).then(() => close(h, "done", "Added to your to-dos."))} type="button">

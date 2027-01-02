@@ -12,7 +12,7 @@ export default function Privacy() {
       <h2>What SB reads from Google</h2>
       <p>When the owner connects a Google account, SB can read:</p>
       <ul>
-        <li>Google Calendar: events for the next 14 days.</li>
+        <li>Google Calendar: events for the next 14 days, and for the day the owner is adding something to. SB adds an event only when the owner taps Add or Hold, and can remove only events it added.</li>
         <li>Gmail: sender, subject and a short preview of inbox messages from the last 7 days. For accounts where the owner turns it on, whole emails, opened only to answer a question.</li>
         <li>Google Drive: the files the owner can open there. They are opened only to answer a question.</li>
         <li>The account&apos;s email address, to show which account is connected.</li>

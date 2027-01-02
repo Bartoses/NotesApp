@@ -1,7 +1,8 @@
 import type { GoogleEvent, GoogleFeed } from "./google";
+import type { Suggestion } from "./types";
 import { kidDay, type Day, type Weather } from "./weather";
 
-// Times SB suggests keeping for what matters. Nothing reaches the calendar until the user saves it there.
+// Times SB suggests keeping for what matters. Nothing reaches the calendar until the user taps Hold.
 export const SLOT_KINDS = { family: "Family", fun: "Fun", health: "Health", project: "Side project", home: "Home", rest: "Rest" } as const;
 export type SlotKind = keyof typeof SLOT_KINDS;
 export const REASONS = { time: "Wrong time", no: "Not interested", done: "Already done" } as const;
@@ -23,6 +24,7 @@ export interface Slot {
   createdAt: number;
 }
 
+export const slotEvent = (s: Slot): Suggestion => ({ id: s.id, noteId: "", kind: "calendar_event", title: s.title, details: "", date: s.date, time: s.time, durationMinutes: s.minutes, status: "pending", createdAt: s.createdAt });
 export const slotEnd = (s: Slot) => s.start + s.minutes * 60000;
 export const overlaps = (events: GoogleEvent[], start: number, end: number) => events.some((e) => !e.allDay && start < Date.parse(e.end) && end > Date.parse(e.start));
 
@@ -44,7 +46,7 @@ function worse(s: Slot, w: Weather | null): boolean {
 const clear = (f: GoogleFeed | null): f is GoogleFeed => !!f?.accounts.length && !f.errors.length;
 /** Something took its place in the calendar, or the weather turned. */
 export const misfit = (s: Slot, f: GoogleFeed | null, w: Weather | null) => (clear(f) && overlaps(f.events, s.start, slotEnd(s))) || worse(s, w);
-/** Hold was tapped, but the calendar doesn't have it. Allows a moment to press Save. */
+/** Hold was tapped, but the calendar doesn't have it. It may have been removed there. Allows the copy on this device a moment to catch up. */
 export const unsaved = (s: Slot, f: GoogleFeed | null) => s.status === "held" && clear(f) && f.at > (s.heldAt ?? 0) + 120000 && !inCalendar(s, f.events);
 
 /** Still to decide on and still possible, soonest first. */

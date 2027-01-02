@@ -243,7 +243,7 @@ export const cachedGoogle = async () => (await kvGet<GoogleFeed>("googleFeed")) 
 export async function refreshGoogle(maxAgeMs: number): Promise<GoogleFeed | null> {
   const old = (await kvGet<GoogleFeed>("googleFeed")) ?? null;
   const code = await passcode();
-  if (!code || !navigator.onLine || (old && Date.now() - old.at < maxAgeMs)) return old;
+  if (!code || !navigator.onLine || (old?.accounts.length && Date.now() - old.at < maxAgeMs)) return old; // an empty copy may be from just before Google was connected
   const midnight = new Date();
   midnight.setHours(0, 0, 0, 0);
   try {
