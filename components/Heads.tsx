@@ -69,7 +69,7 @@ export function Heads({ list, all, items, feed, onOpenItem, onMsg, reload }: { l
           return (
             <button key={h.id} className="head head-line" onClick={() => setPicked(h.id)} aria-expanded={false} type="button">
               <b className="grow">{h.title}</b>
-              <Icon name="next" size={18} />
+              <Icon name="next" size={16} />
             </button>
           );
         return (
@@ -101,7 +101,7 @@ export function Heads({ list, all, items, feed, onOpenItem, onMsg, reload }: { l
               )}
             </div>
             <button className="icon-btn" onClick={() => close(h, "dismissed", "Dismissed.")} aria-label={`Dismiss: ${h.title}`} type="button">
-              <Icon name="close" size={18} />
+              <Icon name="close" size={16} />
             </button>
           </div>
         );

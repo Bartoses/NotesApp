@@ -174,7 +174,7 @@ function ProjectDetail({
   return (
     <div className="view">
       <button className="link" onClick={onBack} type="button">
-        <Icon name="back" size={18} /> Back
+        <Icon name="back" size={16} /> Back
       </button>
       <div className="row-between">
         <h1>

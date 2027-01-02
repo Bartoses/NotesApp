@@ -115,7 +115,7 @@ function SlotRow({ s, missing, onSlot }: { s: Slot; missing: boolean; onSlot: On
         Hold
       </a>
       <button className="icon-btn" onClick={() => onSlot(s, "no")} aria-label={`No thanks: ${s.title}`} type="button">
-        <Icon name="close" size={18} />
+        <Icon name="close" size={16} />
       </button>
     </div>
   );

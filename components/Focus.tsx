@@ -13,7 +13,7 @@ export function Focus({ items, projects, onToggle, onOpenItem, onBack }: { items
   return (
     <div className="view focus">
       <button className="link" onClick={onBack} type="button">
-        <Icon name="back" size={18} /> Back
+        <Icon name="back" size={16} /> Back
       </button>
       <h1>Do now</h1>
       {!groups.length && <p className="empty">Nothing to do right now.</p>}

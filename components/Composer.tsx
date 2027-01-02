@@ -152,12 +152,12 @@ export function Composer({
           </span>
         ))}
         <button className="theme" onClick={() => setPicking(!picking)} aria-expanded={picking} type="button">
-          <Icon name={picking ? "close" : "plus"} size={15} /> {picking ? "Done" : "Project"}
+          <Icon name={picking ? "close" : "plus"} size={16} /> {picking ? "Done" : "Project"}
         </button>
       </div>
       <div className="composer-foot">
         {dict.supported && <button className={`mic ${dict.listening ? "on" : ""}`} onClick={dict.toggle} aria-label={dict.listening ? "Stop dictation" : "Start dictation"} type="button">
-          <Icon name={dict.listening ? "stop" : "mic"} size={30} />
+          <Icon name={dict.listening ? "stop" : "mic"} size={28} />
         </button>}
         <span className="muted small">{dict.listening ? "Listening. Tap to stop." : dict.problem || (dict.supported ? "Tap to talk" : "Use the mic on your keyboard to talk")}</span>
       </div>

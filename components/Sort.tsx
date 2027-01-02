@@ -44,7 +44,7 @@ export function Sort({ level, items, projects, onPut, onOpenNote, onBack }: { le
     <div className="view sort">
       <div className="row-between">
         <button className="link" onClick={onBack} type="button">
-          <Icon name="back" size={20} /> To-dos
+          <Icon name="back" size={16} /> To-dos
         </button>
         {last && (
           <button className="link" onClick={undo} type="button">

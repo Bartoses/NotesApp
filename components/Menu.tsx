@@ -61,7 +61,7 @@ export function Menu({
     const here = (tab === id || (id === "today" && tab === "focus")) && label !== "Search";
     return (
       <button className={here ? "side-item on" : "side-item"} aria-current={here ? "page" : undefined} aria-label={badge ? `${label}, ${badge} ${id === "pages" ? "urgent" : "waiting"}` : label} title={open ? undefined : label} onClick={onClick} type="button">
-        <Icon name={icon} size={21} />
+        <Icon name={icon} size={20} />
         <span className="side-label">{label}</span>
         {badge > 0 && <span className="side-badge">{badge}</span>}
       </button>
@@ -130,7 +130,7 @@ function Group({ area, projects, items, current, onProject }: { area: Area; proj
     <div className="side-group">
       <button className="side-fold" onClick={flip} aria-expanded={listed} aria-label={`${listed ? "Hide" : "Show"} ${name} projects`} type="button">
         <span>{name}</span>
-        <Icon name="next" size={15} />
+        <Icon name="next" size={16} />
       </button>
       {listed && (
         <div className="side-projects">

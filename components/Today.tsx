@@ -144,7 +144,7 @@ export function Today({
           </div>
           <div className="do-now-row">
             <button className="primary" onClick={() => onToggle(first)} type="button">
-              <Icon name="check" size={18} /> Done
+              <Icon name="check" size={16} /> Done
             </button>
             <button onClick={() => onTomorrow(first)} type="button">
               Tomorrow
@@ -158,21 +158,32 @@ export function Today({
       )}
     </>
   );
+  const toWeek = (
+    <button className="link" onClick={onUpcoming} type="button">
+      {events.length > calendar.length ? `${events.length - calendar.length} more today. ` : events.length || wide ? "" : "Nothing else in your calendar today. "}
+      My week{ideas > 0 && `: ${ideas} suggested time${ideas > 1 ? "s" : ""}`}
+      <Icon name="next" size={16} />
+    </button>
+  );
   const day = google && (
     <section className="day-box" aria-label="Calendar">
-      {calendar.map((e) => (
-        <EventRow key={e.id} e={e} now={!e.allDay && Date.parse(e.start) <= now} />
-      ))}
-      <button className="link" onClick={onUpcoming} type="button">
-        {events.length > calendar.length ? `${events.length - calendar.length} more today. ` : events.length ? "" : "Nothing else in your calendar today. "}
-        My week{ideas > 0 && `: ${ideas} suggested time${ideas > 1 ? "s" : ""}`}
-        <Icon name="next" size={16} />
-      </button>
-      {feed.errors.map((e) => (
-        <p key={e} className="small danger">
-          {e}
-        </p>
-      ))}
+      {wide && (
+        <div className="row-between">
+          <h2>Calendar</h2>
+          {toWeek}
+        </div>
+      )}
+      <div className="day-card">
+        {calendar.map((e) => (
+          <EventRow key={e.id} e={e} now={!e.allDay && Date.parse(e.start) <= now} />
+        ))}
+        {wide ? !events.length && <p className="muted">Nothing else in your calendar today.</p> : toWeek}
+        {feed.errors.map((e) => (
+          <p key={e} className="small danger">
+            {e}
+          </p>
+        ))}
+      </div>
     </section>
   );
   const noticed = (
@@ -181,7 +192,7 @@ export function Today({
       {onAbout && (
         <button className="updated invite" onClick={onAbout} type="button">
           <b className="grow">Help SB get to know you</b>
-          <Icon name="next" size={18} />
+          <Icon name="next" size={16} />
         </button>
       )}
     </>
@@ -205,7 +216,7 @@ export function Today({
             <span className="muted small">{snow ? snow.when : "Snow"}</span>
             <b>{snow?.text ?? "See the forecast"}</b>
           </span>
-          <Icon name="next" size={18} />
+          <Icon name="next" size={16} />
         </button>
       )}
 
@@ -262,12 +273,11 @@ export function Today({
 
       {updated > 0 && (
         <button className="updated" onClick={onSeeUpdates} type="button">
-          <Icon name="check" size={18} />
+          <Icon name="check" size={16} />
           <span className="grow">{updated === 1 ? "1 to-do update" : `${updated} to-do updates`}</span>
           <b>Check</b>
         </button>
       )}
-
 
       {!wide && (
         <button className="write" onClick={onWrite} type="button">

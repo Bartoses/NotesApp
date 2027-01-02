@@ -81,7 +81,7 @@ export function Review({
       {(s) => (
         <div key={s.id} className="card suggestion">
           <div className="when">
-            <Icon name={s.kind === "calendar_event" ? "calendar" : "mail"} size={17} />
+            <Icon name={s.kind === "calendar_event" ? "calendar" : "mail"} size={16} />
             {s.kind === "email_draft" ? "Email draft" : when(s)}
           </div>
           <h2>{s.title}</h2>
@@ -132,7 +132,7 @@ export function Review({
               <div className="grow">
                 <strong>{p.name}</strong> <span className="tag">{p.area}</span>
               </div>
-              <span className="muted"><Icon name="next" size={18} /></span>
+              <span className="muted"><Icon name="next" size={16} /></span>
             </button>
           )}
           </Paged>

@@ -70,7 +70,7 @@ function Editor({ label, ask, hint, text, step, onKeep, onDone, onSkip }: { labe
       <div className="about-row">
         {dict.supported && (
           <button className={`about-mic ${dict.listening ? "on" : ""}`} onClick={dict.toggle} type="button">
-            <Icon name={dict.listening ? "stop" : "mic"} size={22} /> {dict.listening ? "Stop" : "Talk"}
+            <Icon name={dict.listening ? "stop" : "mic"} size={20} /> {dict.listening ? "Stop" : "Talk"}
           </button>
         )}
         {onSkip && (
@@ -108,7 +108,7 @@ export function About({ about, reload, onBack, onLook }: { about: Fact[]; reload
   };
   const back = (
     <button className="link" onClick={() => (asking ? setAsking(null) : edit ? setEdit(null) : onBack())} type="button">
-      <Icon name="back" size={20} /> {asking || edit ? "About me" : "Back"}
+      <Icon name="back" size={16} /> {asking || edit ? "About me" : "Back"}
     </button>
   );
 

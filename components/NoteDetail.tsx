@@ -53,7 +53,7 @@ export function NoteDetail({
       <div className="sheet-inner" onClick={(e) => e.stopPropagation()}>
         <div className="row-between">
           <button className="link" onClick={onClose} type="button">
-            <Icon name="back" size={18} /> Back
+            <Icon name="back" size={16} /> Back
           </button>
           <div className="row">
             <button className="small" onClick={() => setEditing(!editing)} type="button">

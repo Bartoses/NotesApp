@@ -31,7 +31,7 @@ export function People({
     return (
       <div className="view">
         <button className="link" onClick={() => onSelect(null)} type="button">
-          <Icon name="back" size={18} /> Back
+          <Icon name="back" size={16} /> Back
         </button>
         <h1>{selected}</h1>
         {list.length === 0 && <p className="empty">Nothing open with {selected}.</p>}

@@ -14,7 +14,7 @@ export function Snow({ weather, onBack }: { weather: Weather | null; onBack: () 
   const [pick, setPick] = useState("ski");
   const back = (
     <button className="link" onClick={onBack} type="button">
-      <Icon name="back" size={20} /> Back
+      <Icon name="back" size={16} /> Back
     </button>
   );
   if (!weather)

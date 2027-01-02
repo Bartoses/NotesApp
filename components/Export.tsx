@@ -25,7 +25,7 @@ export function Export({ brain, project, level, onBack, onConnect, onMsg }: { br
   return (
     <div className="view export">
       <button className="link" onClick={onBack} type="button">
-        <Icon name="back" size={20} /> Back
+        <Icon name="back" size={16} /> Back
       </button>
       <h1>Copy for AI</h1>
       {row<Pick["area"]>("Area", pick.area, [["work", "Work"], ["personal", "Personal"], ["all", "All"]], (area) => set({ area, project: null }))}

@@ -103,7 +103,7 @@ export function ItemRow({
     <div className={`item ${item.status !== "open" ? "done" : ""} prio-${item.priority}`}>
       {checkable ? (
         <button className="check" onClick={onToggle} aria-label={item.status === "open" ? "Mark done" : "Reopen"} type="button">
-          {item.status === "done" && <Icon name="check" size={15} />}
+          {item.status === "done" && <Icon name="check" size={16} />}
         </button>
       ) : (
         <span className="type-icon" role="img" aria-label={TYPE_LABEL[item.type]} title={TYPE_LABEL[item.type]}>
